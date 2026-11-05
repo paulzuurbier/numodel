@@ -132,6 +132,7 @@ numodel-bundle/
                       build.lua's so `l3build tag` propagates everywhere
   README.md           user-facing overview (shown on CTAN and GitHub)
   DEVELOPMENT.md      this file (not shipped)
+  TODO.md             open work on the bundle (not shipped)
   CHANGELOG.md        one changelog for the whole bundle
   release-X.Y.Z.txt   CTAN announcement per release (not shipped)
   docs/               local reference PDFs, e.g. the Coach 7 manual

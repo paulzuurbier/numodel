@@ -28,6 +28,7 @@ excludefiles = {
   "release-*.txt",      -- announcement texts feed `l3build upload`,
                         -- they do not belong in the CTAN zip itself
   "DEVELOPMENT.md",     -- build/test/release notes for developers
+  "TODO.md",            -- open work on the bundle itself
   "coach-proef",        -- numodel-coach background and prototypes
 }
 
