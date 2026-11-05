@@ -25,3 +25,4 @@ deps:
   ballV -> ballDt,ballG
   ballY -> ballDt,ballV
 causals:
+  ballV -> ballY__sv bend=left tgt_is_valve=true

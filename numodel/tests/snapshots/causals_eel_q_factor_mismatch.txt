@@ -1,3 +1,4 @@
 causals:
   eeR -> eeP bend=none tgt_is_valve=true
   eeI -> eeP bend=none tgt_is_valve=true
+  eeP -> eeEel__so bend=left tgt_is_valve=true

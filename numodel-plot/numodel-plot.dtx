@@ -28,7 +28,7 @@
 %
 %    \begin{macrocode}
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{numodel-plot}[2026/10/28 v0.12.0 Auto-sizing PGFPlots engine]
+\ProvidesPackage{numodel-plot}[2026/11/05 v0.13.0 Auto-sizing PGFPlots engine]
 
 \makeatletter
 
@@ -671,22 +671,52 @@
 %     reachable only through internals and only after replicating
 %     the set-up that \__siunitx_unit_format:nNN performs.
 %
-% Both paths then need the prefix <-> power-of-ten mapping, which is
-% still internal in every siunitx to date (the two props below), and
-% both sit behind \cs_if_exist guards: if a future siunitx renames
-% something the check just returns false and the label keeps the
-% always-safe 10^k form.
+% Both paths then need the prefix <-> power-of-ten mapping: public
+% from siunitx 3.6 (\l_siunitx_unit_prefix_to_power_prop and
+% \l_siunitx_unit_power_to_prefix_prop), internal before that
+% (\l__siunitx_unit_prefixes_forward_prop / _reverse_prop, which 3.6
+% drops).  Everything sits behind \cs_if_exist guards: if a future
+% siunitx renames something the check just returns false and the label
+% keeps the always-safe 10^k form.
 \bool_new:N \g__numodelplot_prefix_ok_bool
+\bool_new:N \l__numodelplot_prefix_tables_bool
 \prop_new:N \l__numodelplot_parsed_prop
+\prop_new:N \l__numodelplot_prefix_to_power_prop
+\prop_new:N \l__numodelplot_power_to_prefix_prop
 \tl_new:N \l__numodelplot_power_tl
 \tl_new:N \l__numodelplot_prefix_tl
 \tl_new:N \l__numodelplot_target_tl
+% Copy the two tables of the running siunitx to our own names.
+\cs_new_protected:Npn \__numodelplot_prefix_tables:
+  {
+    \bool_set_true:N \l__numodelplot_prefix_tables_bool
+    \bool_lazy_and:nnTF
+      { \cs_if_exist_p:N \l_siunitx_unit_prefix_to_power_prop }
+      { \cs_if_exist_p:N \l_siunitx_unit_power_to_prefix_prop }
+      {
+        \prop_set_eq:NN \l__numodelplot_prefix_to_power_prop
+          \l_siunitx_unit_prefix_to_power_prop
+        \prop_set_eq:NN \l__numodelplot_power_to_prefix_prop
+          \l_siunitx_unit_power_to_prefix_prop
+      }
+      {
+        \bool_lazy_and:nnTF
+          { \cs_if_exist_p:N \l__siunitx_unit_prefixes_forward_prop }
+          { \cs_if_exist_p:N \l__siunitx_unit_prefixes_reverse_prop }
+          {
+            \prop_set_eq:NN \l__numodelplot_prefix_to_power_prop
+              \l__siunitx_unit_prefixes_forward_prop
+            \prop_set_eq:NN \l__numodelplot_power_to_prefix_prop
+              \l__siunitx_unit_prefixes_reverse_prop
+          }
+          { \bool_set_false:N \l__numodelplot_prefix_tables_bool }
+      }
+  }
 \cs_new_protected:Npn \__numodelplot_prefix_check:nn #1#2
   {
     \bool_gset_false:N \g__numodelplot_prefix_ok_bool
-    \bool_lazy_and:nnT
-      { \cs_if_exist_p:N \l__siunitx_unit_prefixes_forward_prop }
-      { \cs_if_exist_p:N \l__siunitx_unit_prefixes_reverse_prop }
+    \__numodelplot_prefix_tables:
+    \bool_if:NT \l__numodelplot_prefix_tables_bool
       {
         \cs_if_exist:NTF \siunitx_unit_parse:nN
           { \__numodelplot_prefix_check_public:nn {#1} {#2} }
@@ -736,7 +766,7 @@
           { \tl_set:Nn \l__numodelplot_power_tl { 1 } }
         \prop_get:NnNTF #2 { prefix-1 } \l__numodelplot_prefix_tl
           {
-            \prop_get:NVNF \l__siunitx_unit_prefixes_forward_prop
+            \prop_get:NVNF \l__numodelplot_prefix_to_power_prop
               \l__numodelplot_prefix_tl \l__numodelplot_prefix_tl
               { \tl_set:Nn \l__numodelplot_prefix_tl { 0 } }
           }
@@ -756,7 +786,7 @@
                 - 3 * trunc( \l__numodelplot_target_tl / 3 )
               } = \c_zero_fp
               {
-                \prop_get:NVNT \l__siunitx_unit_prefixes_reverse_prop
+                \prop_get:NVNT \l__numodelplot_power_to_prefix_prop
                   \l__numodelplot_target_tl \l__numodelplot_target_tl
                   { \bool_gset_true:N \g__numodelplot_prefix_ok_bool }
               }

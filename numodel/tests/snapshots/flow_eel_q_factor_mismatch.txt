@@ -1,11 +1,9 @@
 inflow:
   eeQ -> eeP
 outflow:
-  eeEel -> eeP
 valve_for:
   eeP -> eeQ
 outvalve_for:
-  eeP -> eeEel
 between_valve:
 between_target:
 stock_valve:

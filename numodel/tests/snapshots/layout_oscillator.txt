@@ -25,3 +25,7 @@ deps:
   oscV -> oscDt,oscX,oscM,oscK
   oscX -> oscDt,oscV
 causals:
+  oscV -> oscX__sv bend=left tgt_is_valve=true
+  oscX -> oscV__so bend=left tgt_is_valve=true
+  oscM -> oscV__so bend=none tgt_is_valve=true
+  oscK -> oscV__so bend=none tgt_is_valve=true

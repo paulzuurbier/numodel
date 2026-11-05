@@ -30,3 +30,5 @@ deps:
   projX -> projDt,projVx
   projY -> projDt,projVy
 causals:
+  projVx -> projX__sv bend=left tgt_is_valve=true
+  projVy -> projY__sv bend=left tgt_is_valve=true

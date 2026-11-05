@@ -1,1 +1,2 @@
 causals:
+  avA -> avV__sv bend=left tgt_is_valve=true

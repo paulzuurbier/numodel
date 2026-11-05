@@ -1,6 +1,6 @@
 -- ====================================================================
 -- numodel-coach.lua --- write numodel models as CMA Coach 7 files
--- numodel-coach.lua  v0.12.0  2026/10/28
+-- numodel-coach.lua  v0.13.0  2026/11/05
 -- ====================================================================
 --
 -- Copyright (C) 2026 Paul Zuurbier <mail@paulzuurbier.nl>
@@ -607,8 +607,8 @@ local function object_xml(tag, o)
         "  <modelobject>", "    " .. open,
         "      <label>" .. xml_esc(o.label) .. "</label>",
         "      <color>" .. (o.color or 16711680) .. "</color>",
-        "      <x>" .. math.floor(o.x + 0.5) .. "</x>",
-        "      <y>" .. math.floor(o.y + 0.5) .. "</y>",
+        "      <x>" .. math.floor((o.file_x or o.x) + 0.5) .. "</x>",
+        "      <y>" .. math.floor((o.file_y or o.y) + 0.5) .. "</y>",
         "      <font>Segoe UI</font>",
         "      <fontsize>12</fontsize>",
         "      <unit>" .. xml_esc(o.unit) .. "</unit>",
@@ -829,6 +829,7 @@ function C.graphic_xml(p, r, g, opts, note)
     local maxgy = 0
     for _, L in pairs(M.layout or {}) do
         if (L.gridy or -1) > maxgy then maxgy = L.gridy end
+        if (L.vpos_y or -1) > maxgy then maxgy = L.vpos_y end
     end
     local function px(gx, gy)
         return 90 + gx * 110, 80 + (maxgy - gy) * 90
@@ -948,11 +949,22 @@ function C.graphic_xml(p, r, g, opts, note)
             only = only == nil and x or false
         end
         local VL = M.layout and M.layout[f.var or only or ""]
+        -- A flow back from a stock to one on its left, as it closes a
+        -- loop: Coach routes a flow with right angles, so it leaves the
+        -- inner top corner of the one stock, runs along the valve on
+        -- the row above and enters the inner top corner of the other.
+        local back = A and B and A.y == B.y and A.x > B.x
         if not tight and VL and VL.vpos_x then
             o.x, o.y = px(VL.vpos_x, VL.vpos_y or 0)
         elseif tight and VL and VL.role and VL.role:find("valve")
                and VL.gridx then
             o.x, o.y = px(VL.gridx, VL.gridy)
+        elseif A and B and M.layout and M.layout[f.from .. "__ub"] then
+            -- a between-flow without a variable: the cell of its valve
+            local U = M.layout[f.from .. "__ub"]
+            o.x, o.y = px(U.gridx, U.gridy)
+        elseif back then
+            o.x, o.y = (A.x + B.x) / 2, A.y - 60
         elseif A and B then
             o.x, o.y = (A.x + B.x) / 2, (A.y + B.y) / 2 + dy
         elseif B then
@@ -964,6 +976,13 @@ function C.graphic_xml(p, r, g, opts, note)
         local x1, y1, x2, y2
         if A then x1, y1 = edge(A, o.x, o.y) else x1, y1 = o.x - 40, o.y end
         if B then x2, y2 = edge(B, o.x, o.y) else x2, y2 = o.x + 40, o.y end
+        if back then
+            x1, y1 = A.x - 21, A.y - 13
+            x2, y2 = B.x + 21, B.y - 13
+            -- As Coach writes it: x, y halfway the ends, the valve at
+            -- the control point.
+            o.file_x, o.file_y = (x1 + x2) / 2, (y1 + y2) / 2
+        end
         o.extra = {
             "<fig1>" .. xml_esc(A and A.label or "") .. "</fig1>",
             "<fig1x>" .. math.floor(x1 + 0.5) .. "</fig1x>",
@@ -972,11 +991,29 @@ function C.graphic_xml(p, r, g, opts, note)
             "<fig2x>" .. math.floor(x2 + 0.5) .. "</fig2x>",
             "<fig2y>" .. math.floor(y2 + 0.5) .. "</fig2y>",
             "<FlowType>0</FlowType>",
+        }
+        -- The two bends of a flow with right angles; without them Coach
+        -- draws a straight line between the ends.
+        if back then
+            for _, x in ipairs({ x1, x2 }) do
+                for _, line in ipairs({ "<ctrlpoint>",
+                    "  <x>" .. math.floor(x + 0.5) .. "</x>",
+                    "  <y>" .. math.floor(o.y + 0.5) .. "</y>",
+                    "</ctrlpoint>" }) do
+                    o.extra[#o.extra + 1] = line
+                end
+            end
+        end
+        for _, line in ipairs({
             "<flowctrlx>" .. math.floor(o.x + 0.5) .. "</flowctrlx>",
             "<flowctrly>" .. math.floor(o.y + 0.5) .. "</flowctrly>",
-        }
+        }) do
+            o.extra[#o.extra + 1] = line
+        end
         o.refs = f.refs
-        o.ends = { [A or 0] = true, [B or 0] = true }
+        -- an arrow from a stock to its own valve runs along the pipe,
+        -- except to the valve above the row of a flow back
+        o.ends = back and {} or { [A or 0] = true, [B or 0] = true }
         add(o)
         if f.var then by_var[f.var] = o end
     end

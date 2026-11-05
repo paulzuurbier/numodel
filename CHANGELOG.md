@@ -11,6 +11,77 @@ and the bundle adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.13.0] — 2026-11-05
+
+`\graphicmodel` and the graphical Coach model draw closed loops of
+stocks, and a flow with several variables between two stocks is one
+valve. The placement algorithm is checked and repaired, and its section
+in the manual is rewritten. Two changes in behaviour: `-k*A*dt` in one
+rule and `+k*A*dt` in another now give one unnamed valve instead of two,
+and a stock row narrower than the constants can move one column.
+numodel-plot works with the released siunitx 3.6.
+
+### numodel
+
+#### Added
+- `\graphicmodel` draws closed loops of between-flows (two tanks that
+  exchange, SIRS): the first declared stock starts the chain, and the
+  flow back gets its valve on the row above, on a curved pipe between
+  the inner top corners of the outer stocks. Constants then go one row
+  higher. Lua tests in `tests/test_placement.lua`.
+- A term with several variables, or with a stock as rate, that recurs
+  with the opposite sign in the rule of another stock is one between-flow:
+  `A - k*A*dt` with `B + k*A*dt`, `(T1 - T2)*k*dt` in two rules. The valve
+  has no name and gets an arrow from each variable, as other unnamed
+  valves; these were two separate valves. The Coach export already made
+  this one flow.
+
+#### Fixed
+- A closed loop of between-flows made the compilation hang, in
+  `\graphicmodel` and in the graphical Coach export.
+- `\graphicmodel` left out the valve, flow and variable of an inflow of
+  a stock fixed in column 0 (its column -1 meant "no position"); the
+  diagram now moves to the right. A variable with `gridx` and no `gridy`
+  goes on the row of its type, not on row -1.
+- A flow variable used twice no longer loses a flow: an outflow with
+  another term than the inflow valve of that variable gets an unnamed
+  valve (it was not drawn), a further inflow of a between-flow its branch
+  (idem), a further source of a between-flow shares the valve (it was
+  drawn backwards through a stock).
+- Automatic elements no longer overlap the unnamed valve of a fixed
+  stock, or a fixed variable when `gridmaxx` moves a row up.
+- Arrows to an unnamed valve, and from a variable to its valve in the
+  `forrester` and `edu` styles, bend around what is in the way.
+- `gridmaxx`: a block wider than the limit on the first row no longer
+  leaves an empty row, and the warning no longer calls one stock a
+  between-flow chain.
+- The stock row counts a named outflow once and includes empty columns,
+  so it ends under the last constant.
+
+#### Documentation
+- The section on `\graphicmodel` rewritten: how the elements are
+  detected, how the placement algorithm works step by step, and how the
+  order of the `\mvar` lines steers it, with worked examples.
+- `gridmaxx` fills from top to bottom, not bottom to top. The section on
+  shared valves no longer describes a preference for auxiliaries over
+  constants, which ended with 0.12.0.
+
+### numodel-coach
+
+#### Added
+- A flow that closes a loop of stocks is written the way Coach routes
+  it: with right angles over the row above, between the inner top
+  corners of the stocks, with its valve on that row and the two bends
+  as control points.
+
+### numodel-plot
+
+#### Fixed
+- `scale-format=prefix` with siunitx 3.6: the release renamed the tables
+  of prefixes that the check reads, so every label silently fell back to
+  the form with a power of ten (`s (10^3 m)` instead of `s (km)`). The
+  check now uses the public names from 3.6 and the old ones before it.
+
 ## [0.12.0] — 2026-10-28
 
 numodel-coach can write Coach's graphical model, in the edu or tight

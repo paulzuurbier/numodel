@@ -25,7 +25,7 @@
 %    \begin{macrocode}
 %<*package>
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{numodel}[2026/10/28 v0.12.0
+\ProvidesPackage{numodel}[2026/11/05 v0.13.0
   Numerical physics models with Euler integration and Forrester diagrams]
 
 \RequirePackage{expl3}
@@ -3236,7 +3236,9 @@ end
 % Positioning: automatic (auto-layout) or manual via
 %   \mvar[gridx=N, gridy=N]{...}.  Mixed mode is supported.
 % Auto-layout places stocks+valves at gridy=0, aux at gridy=1, and
-% constants at gridy=2 (gridy=1 when there are no aux).  Variables of type system are skipped.
+% constants at gridy=2 (gridy=1 when that row is empty).  The flow that
+% closes a chain into a loop has its valve at gridy=1.  Variables of
+% type system are skipped.
 % Auxiliary variables that act as inflow are placed as a valve
 % (not as aux).
 
@@ -3248,6 +3250,8 @@ end
 % stock names; the renderer iterates it to draw a curved branch from
 % the valve, sweeping over the primary stock into each extra target.
 \prop_new:N \l__numodel_valve_extras_prop
+\prop_new:N \l__numodel_return_flow_prop    % flow var -> 1: closes a chain
+\prop_new:N \l__numodel_unnamed_between_prop % id -> {source}{target}{x}{y}
 \prop_new:N \l__numodel_outvalve_for_prop   % aux/const -> stock (outflow)
 % Mirror of valve_extras_prop for shared outflow valves: a curved
 % branch from each extra source stock arcs over the intermediate
@@ -3460,6 +3464,9 @@ end
         \tl_if_in:nnF {##1} { __so }
           { \__numodel_emit_stock_phantom_outvalve:nn {##1} {##2} }
       }
+    % Between-flows without a variable of their own
+    \prop_map_inline:Nn \l__numodel_unnamed_between_prop
+      { \__numodel_emit_unnamed_between:nnnnn {##1} ##2 }
     \__numodel_debug:n{BUILD:~step~6~flow~arrows}
     % Flow arrows (one segment each; drawn underneath the valves)
     \tl_gput_right:NV \g__numodel_graphic_tl \l__numodel_flows_tl
@@ -3567,9 +3574,8 @@ end
 % The variable sits as an ordinary aux/const node at its own gridy.
 % The phantom valve (id #1__v) sits next to the stock at gridy=0; its
 % appearance follows the resolved valve-style (label included only
-% when valve-style=edu).  A causal arrow from #1 -> #1__v is drawn
-% (deferred to late_causals_tl so it lands on top of the white-
-% filled valve).
+% when valve-style=edu).  The causal arrow from #1 -> #1__v comes
+% from numodel.emit_causals, which bends it around other elements.
 \tl_new:N   \l__numodel_phantom_label_tl
 \cs_new_protected:Npn \__numodel_emit_natural_and_phantom:n #1
   {
@@ -3635,32 +3641,13 @@ end
                   }
                 \__numodel_emit_outvalve_extras:n {#1}
               }
-              {
-                % between (no cloud: both ends are stocks)
-                \tl_set:Ne \l__numodel_tmp_tl
-                  { \prop_item:Nn \l__numodel_between_valve_prop {#1} }
-                \tl_set:Ne \l__numodel_scratch_tl
-                  { \prop_item:Nn \l__numodel_between_target_prop {#1} }
-                \tl_put_right:Ne \l__numodel_flows_tl
-                  {
-                    \exp_not:N \flowbetweenarrow
-                      { \tl_use:N \l__numodel_tmp_tl }
-                      {#1 __vc}
-                      { \tl_use:N \l__numodel_scratch_tl }
-                  }
-              }
+              { \__numodel_emit_between_flow:n {#1} }
           }
         % --- 5. Defer the phantom valve drawing (overlays flow) ---
         \__numodel_defer_valve:nnnn { #1 __v }
           { \tl_use:N \l__numodel_phantom_x_tl }
           { \tl_use:N \l__numodel_scratch_y_tl }
           \l__numodel_phantom_label_tl
-        % --- 6. Causal arrow natural -> phantom valve (deferred) ---
-        \tl_put_right:Ne \l__numodel_late_causals_tl
-          {
-            \exp_not:N \draw ~ [\exp_not:n{causal}] ~
-            (#1) ~ \exp_not:n{to} ~ (#1 __v) ;
-          }
       }
   }
 \tl_new:N \l__numodel_phantom_x_tl
@@ -3773,20 +3760,42 @@ end
     \__numodel_emit_outvalve_extras:n {#1}
   }
 
-\cs_new_protected:Npn \__numodel_emit_between_valve:n #1
+% The pipe of a between-flow, with valve coordinate #1__vc: straight,
+% or over the row above when it closes a chain into a loop, plus the
+% branches of the stocks that share the valve.
+\cs_new_protected:Npn \__numodel_emit_between_flow:n #1
   {
-    \__numodel_emit_tight_valve_setup:n {#1}
     \tl_set:Ne \l__numodel_scratch_tl
       { \prop_item:Nn \l__numodel_between_valve_prop {#1} }
     \tl_set:Ne \l__numodel_tmp_tl
       { \prop_item:Nn \l__numodel_between_target_prop {#1} }
-    \tl_put_right:Ne \l__numodel_flows_tl
+    \prop_if_in:NnTF \l__numodel_return_flow_prop {#1}
       {
-        \exp_not:N \flowbetweenarrow
-          { \tl_use:N \l__numodel_scratch_tl }
-          {#1 __vc}
-          { \tl_use:N \l__numodel_tmp_tl }
+        \tl_put_right:Ne \l__numodel_flows_tl
+          {
+            \exp_not:N \flowreturnarrow
+              { \tl_use:N \l__numodel_scratch_tl }
+              {#1 __vc}
+              { \tl_use:N \l__numodel_tmp_tl }
+          }
       }
+      {
+        \tl_put_right:Ne \l__numodel_flows_tl
+          {
+            \exp_not:N \flowbetweenarrow
+              { \tl_use:N \l__numodel_scratch_tl }
+              {#1 __vc}
+              { \tl_use:N \l__numodel_tmp_tl }
+          }
+      }
+    \__numodel_emit_valve_extras:n {#1}
+    \__numodel_emit_outvalve_extras:n {#1}
+  }
+
+\cs_new_protected:Npn \__numodel_emit_between_valve:n #1
+  {
+    \__numodel_emit_tight_valve_setup:n {#1}
+    \__numodel_emit_between_flow:n {#1}
   }
 
 \cs_new_protected:Npn \__numodel_emit_aux:n #1
@@ -3910,42 +3919,17 @@ end
           { \tl_use:N \l__numodel_scratch_tl }
           { \tl_use:N \l__numodel_scratch_y_tl }
           \l__numodel_tmp_tl
-        % Causal arrow from each source (a stock, or the variables of a
-        % compound rate) -> valve; none for a flow without a variable.
-        \clist_map_inline:nn {#2}
-          { \__numodel_phantom_causal:nnV {##1} { #1__sv } \l__numodel_scratch_y_tl }
+        % The causal arrow from each source (a stock, or the variables
+        % of a compound rate) comes from numodel.emit_causals.
       }
       { }  % no gridx found: skip
   }
 
-% Causal arrow from source stock #1 to phantom valve #2 on row #3.
-% Bend (curved) only when source and valve sit on the same row -- see
-% the equivalent comment in \__numodel_emit_stock_valve:nn.
-\cs_new_protected:Npn \__numodel_phantom_causal:nnn #1 #2 #3
-  {
-    \str_if_eq:eeTF {#3} { \use:c { #1 gridy } }
-      {
-        \tl_put_right:Ne \l__numodel_late_causals_tl
-          {
-            \exp_not:N \draw ~ [\exp_not:n{causal}] ~
-            (#1) ~ \exp_not:n{to} ~ [\exp_not:n{bend~left=30}] ~ (#2) ;
-          }
-      }
-      {
-        \tl_put_right:Ne \l__numodel_late_causals_tl
-          {
-            \exp_not:N \draw ~ [\exp_not:n{causal}] ~
-            (#1) ~ \exp_not:n{to} ~ (#2) ;
-          }
-      }
-  }
-\cs_generate_variant:Nn \__numodel_phantom_causal:nnn { nnV }
-
 % --- Stock phantom out-valve emission ---
 % An outflow whose rate is a stock without a matching inflow
 % (h := h - v*dt), or a number (source empty): an unnamed valve to the
-% right of the stock, the flow from the stock through it to the open
-% end, and a causal arrow from the source stock.
+% right of the stock and the flow from the stock through it to the
+% open end.  numodel.emit_causals draws the arrow from the source stock.
 \cs_new_protected:Npn \__numodel_emit_stock_phantom_outvalve:nn #1 #2
   {
     % #1 = source stock (e.g. ballH), #2 = rate stock (e.g. ballV), the
@@ -3974,9 +3958,27 @@ end
           { \tl_use:N \l__numodel_scratch_tl }
           { \tl_use:N \l__numodel_scratch_y_tl }
           \l__numodel_tmp_tl
-        \clist_map_inline:nn {#2}
-          { \__numodel_phantom_causal:nnV {##1} { #1__so } \l__numodel_scratch_y_tl }
       }
+  }
+
+% --- Between-flow without a variable of its own ---
+% The same term in the rules of two stocks (k*A*dt).  The valve has no
+% name; numodel.emit_causals draws an arrow from each variable.
+% #1 = id   #2 = source stock   #3 = target stock   #4,#5 = x,y of the valve
+\cs_new_protected:Npn \__numodel_emit_unnamed_between:nnnnn #1 #2 #3 #4 #5
+  {
+    \__numodel_emit_valve_coord:nnn { #1 __vc } {#4} {#5}
+    \prop_if_in:NnTF \l__numodel_return_flow_prop {#1}
+      {
+        \tl_put_right:Nn \l__numodel_flows_tl
+          { \flowreturnarrow {#2} {#1 __vc} {#3} }
+      }
+      {
+        \tl_put_right:Nn \l__numodel_flows_tl
+          { \flowbetweenarrow {#2} {#1 __vc} {#3} }
+      }
+    \tl_clear:N \l__numodel_tmp_tl
+    \__numodel_defer_valve:nnnn {#1} {#4} {#5} \l__numodel_tmp_tl
   }
 
 % --------------------------------------------------------------------
@@ -3995,6 +3997,8 @@ end
     %    calls don't produce duplicate entries.
     \prop_clear:N  \l__numodel_valve_for_prop
     \prop_clear:N  \l__numodel_valve_extras_prop
+    \prop_clear:N  \l__numodel_return_flow_prop
+    \prop_clear:N  \l__numodel_unnamed_between_prop
     \prop_clear:N  \l__numodel_outvalve_for_prop
     \prop_clear:N  \l__numodel_outvalve_extras_prop
     \prop_clear:N  \l__numodel_between_valve_prop
@@ -4546,7 +4550,8 @@ end
 % \graphicmodel; the pipeline overwrites these per render.
 %
 % \constnode, \flowarrow, \flowoutarrow, \flowbetweenarrow,
-% \flowarrowbent, \flowoutarrowbent and the \nmflow... macros are
+% \flowreturnarrow, \flowarrowbent, \flowoutarrowbent and the
+% \nmflow... macros are
 % internal: \graphicmodel writes them into its tikzpicture.  They are
 % not part of the user interface (drawing a diagram by hand is not
 % supported) and may change without notice.
@@ -4603,6 +4608,18 @@ end
 	\draw[\nmflowtip] (#1.east) -- ([xshift=0.5mm]#3.west);%
 }
 
+% === Macro: return flow that closes a chain of stocks into a loop ===
+% From the last stock of the chain, right on the row, back to the
+% first: a curved pipe through the valve on the row above.  It starts
+% and ends at the inner top corners of the two stocks, so the cells
+% above those stocks stay free for an auxiliary.
+% Usage: \flowreturnarrow{<source-stock>}{<valve-coord>}{<target-stock>}
+\newcommand{\flowreturnarrow}[3]{%
+	\draw[\nmflowtip] ([xshift=2pt]#1.north west)
+		to[out=90, in=0] (#2)
+		to[out=180, in=90] ([xshift=-2pt]#3.north east);%
+}
+
 % === Macro: curved inflow branch for a shared valve ===
 % Used when one inflow valve feeds more than one stock.  The primary
 % target is drawn with the standard straight \flowarrow; every
@@ -4647,7 +4664,7 @@ end
 %
 %    \begin{macrocode}
 %<*EN>
-\ProvidesExplFile{numodel-EN.def}{2026/10/28}{0.12.0}
+\ProvidesExplFile{numodel-EN.def}{2026/11/05}{0.13.0}
   {numodel~keyword~table~--~English~(XMILE)}
 \cs_new:Npn \__numodel_kw_EN_if:           { IF~ }
 \cs_new:Npn \__numodel_kw_EN_then:         { ~THEN~ }
@@ -4692,7 +4709,7 @@ end
 %
 %    \begin{macrocode}
 %<*NL>
-\ProvidesExplFile{numodel-NL.def}{2026/10/28}{0.12.0}
+\ProvidesExplFile{numodel-NL.def}{2026/11/05}{0.13.0}
   {numodel~keyword~table~--~Dutch~(CoachTaal)}
 \cs_new:Npn \__numodel_kw_NL_if:           { Als~ }
 \cs_new:Npn \__numodel_kw_NL_then:         { ~Dan~ }
@@ -4745,7 +4762,7 @@ end
 %
 %    \begin{macrocode}
 %<*FPEVAL>
-\ProvidesExplFile{numodel-FPEVAL.def}{2026/10/28}{0.12.0}
+\ProvidesExplFile{numodel-FPEVAL.def}{2026/11/05}{0.13.0}
   {numodel~keyword~table~--~l3fp~(fpeval)~syntax}
 \cs_new:Npn \__numodel_kw_FPEVAL_if:           { }
 \cs_new:Npn \__numodel_kw_FPEVAL_then:         { ~?~ }

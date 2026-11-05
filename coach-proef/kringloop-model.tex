@@ -1,0 +1,53 @@
+% Kringloop tussen twee vaten: proef voor de retourstroom in
+% \graphicmodel en in het grafische model van Coach.  Schrijft
+% kringloop-tight.cma7 (de stromen zijn de variabelen Q1 en Q2) en
+% kringloop-edu.cma7 (Stroom_1, Stroom_2, met hulpvariabelen), en
+% kringloop-naamloos.cma7: dezelfde kringloop zonder hulpvariabelen, met
+% de formule k*V in de stroom zelf (naamloze valves).
+% Vergelijk de geometrie met kringloop.cmr7, dat uit Coach zelf komt.
+\documentclass{article}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage[syntax=NL]{numodel}
+\usepackage{numodel-coach}
+\begin{document}
+\newmodelprefix{vat}
+\mvar{T}{t}{0}{\s}{2}{systeem}
+\mvar{Dt}{dt}{0.1}{\s}{2}{systeem}
+\mvar{A}{V_A}{100}{\litre}{3}{voorraad}
+\mvar{B}{V_B}{0}{\litre}{3}{voorraad}
+\mvar{Qa}{Q_1}{}{\litre\per\s}{3}{hulp}
+\mvar{Qb}{Q_2}{}{\litre\per\s}{3}{hulp}
+\mvar{Ka}{k_1}{0.2}{\per\s}{2}{constante}
+\mvar{Kb}{k_2}{0.1}{\per\s}{2}{constante}
+\mrule{Qa}{\vatKa * \vatA}
+\mrule{Qb}{\vatKb * \vatB}
+\mrule{A}{\vatA - \vatQa * \vatDt + \vatQb * \vatDt}
+\mrule{B}{\vatB + \vatQa * \vatDt - \vatQb * \vatDt}
+\mrule{T}{\vatT + \vatDt}
+\mstop{\vatT >= 30}
+\computemodel
+
+\graphicmodel[diagram-style=tight]
+
+\graphicmodel[diagram-style=edu]
+
+\coachmodel[mode=graphic, graphic-style=tight]{kringloop-tight}
+\coachmodel[mode=graphic, graphic-style=edu]{kringloop-edu}
+
+\newmodelprefix{nam}
+\mvar{T}{t}{0}{\s}{2}{systeem}
+\mvar{Dt}{dt}{0.1}{\s}{2}{systeem}
+\mvar{A}{V_A}{100}{\litre}{3}{voorraad}
+\mvar{B}{V_B}{0}{\litre}{3}{voorraad}
+\mvar{Ka}{k_1}{0.2}{\per\s}{2}{constante}
+\mvar{Kb}{k_2}{0.1}{\per\s}{2}{constante}
+\mrule{A}{\namA - \namKa * \namA * \namDt + \namKb * \namB * \namDt}
+\mrule{B}{\namB + \namKa * \namA * \namDt - \namKb * \namB * \namDt}
+\mrule{T}{\namT + \namDt}
+\mstop{\namT >= 30}
+\computemodel
+
+\graphicmodel[diagram-style=tight]
+
+\coachmodel[mode=graphic, graphic-style=tight]{kringloop-naamloos}
+\end{document}

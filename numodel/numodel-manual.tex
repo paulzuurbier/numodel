@@ -8,6 +8,7 @@
             marginparwidth=3.5cm, marginparsep=0.3cm]{geometry}
 \usepackage{xcolor}
 \usepackage{booktabs}
+\usepackage{array}
 \definecolor{numorange}{rgb}{0.90,0.45,0.00}
 \EnableCrossrefs
 \CodelineIndex
@@ -64,6 +65,44 @@
   arc=2pt,
   before skip=10pt,
   after skip=10pt,
+}
+
+% The same, with the code next to its result: for the short models
+% of the section on the graphic model.
+\lstdefinestyle{numodelcodeside}{
+  style=numodelcode,
+  basicstyle=\footnotesize\ttfamily,
+}
+\NewTCBListing{modelside}{}{%
+  enhanced,
+  listing side text,
+  listing style=numodelcodeside,
+  lefthand width=7.1cm,
+  sidebyside gap=6mm,
+  halign lower=center,
+  valign lower=center,
+  colback=black!3,
+  colframe=black!50,
+  boxrule=0.4pt,
+  arc=2pt,
+  before skip=10pt,
+  after skip=10pt,
+}
+
+% The rules of the falling object in Section~\ref{sec:order}, for the
+% variants of that model (a prefix cannot be declared twice).  Must
+% stay equal to the \mrule lines of the first variant.
+\newcommand\dragvar[2]{\expandafter\noexpand\csname #1#2\endcsname}
+\newcommand\dragrules[1]{%
+  \edef\dragrulestmp{%
+    \noexpand\mrule{Fz}{\dragvar{#1}{M} * 9.81}%
+    \noexpand\mrule{Fw}{\dragvar{#1}{K} * \dragvar{#1}{V} * \dragvar{#1}{V}}%
+    \noexpand\mrule{Fres}{\dragvar{#1}{Fz} - \dragvar{#1}{Fw}}%
+    \noexpand\mrule{A}{\dragvar{#1}{Fres} / \dragvar{#1}{M}}%
+    \noexpand\mrule{V}{\dragvar{#1}{V} + \dragvar{#1}{A} * \dragvar{#1}{Dt}}%
+    \noexpand\mrule{S}{\dragvar{#1}{S} + \dragvar{#1}{V} * \dragvar{#1}{Dt}}%
+  }%
+  \dragrulestmp
 }
 
 % Match tick-label backgrounds to the modelexample colback so plots
@@ -212,57 +251,439 @@ argument (the display text), values are formatted through
 \textsf{siunitx}.  |<=| is rendered as $\leqslant$.
 
 \subsection{\texttt{\textbackslash graphicmodel} \textemdash{}
-Forrester diagram}
+Forrester diagram}\label{sec:graphic}
 
 |\graphicmodel| draws the same model as a stock-and-flow diagram.
-Stocks (type |stock|) are rectangles; auxiliaries (|aux|) and
-constants (|constant|) are circles, with two short horizontal
-dashes flanking the constant ring.  In the default |tight|
-diagram-style, an aux or constant that is the direct inflow or
-outflow of a stock is absorbed into the valve label and not drawn
-as a separate node; |diagram-style=forrester| or |edu| keep both
-(Section~\ref{sec:cfg}).
-
-Flows are inferred per additive term on the right-hand side of
-each stock rule.  After dropping the self-carry term, every |+T|
-is a candidate inflow and every |-T| a candidate outflow of the
-target stock.  When~|T| contains exactly one variable apart from
-$\Delta t$, and that is not the stock itself, it is the flow variable
-and labels the valve.  A term with no variable (|0.5*\Dt|) or with
-several (|(\R + \I)*\Dt|, |\K/\M*\X*\Dt|) -- the stock itself counts,
-as in growth |\G*\N*\Dt| -- gets a valve without a name, with a
-causal arrow from each of its variables (so from the stock to its own
-valve: the feedback loop) -- the same flows the Coach export of
-\textsf{numodel-coach} makes.  When the same flow
-variable surfaces as an outflow term of stock~|A| and a matching
-inflow term of stock~|B|, the pair is promoted to a
-\emph{between-flow}: one valve drains |A| into |B| instead of two
-separate valves.  If the flow variable of a term is itself a stock,
-the source stock takes the valve's place -- with a matching outflow
-term on its own rule (a conserved-quantity between-flow) or, when no
-such match exists, with a valve without a name plus a causal link
-from that stock ($h := h - v\cdot\Delta t$: a valve after~$h$, an
-arrow from~$v$).  One stock has at most one inflow and one outflow
-valve; further terms are left out of the diagram:
+You do not describe the drawing: the rules determine \emph{which}
+elements the diagram has, and the order of the |\mvar| lines determines
+\emph{where} they go.  For the falling ball:
 
 \begin{center}
 \graphicmodel
 \end{center}
 
-Layout is automatic from the rule graph: stocks (with their
-inflow/outflow valves) sit on the bottom row, auxiliaries on the
-middle row, and constants on the top row (on the middle row when the
-model has no auxiliaries, so no row stays empty), each filled
-left-to-right in declaration order.  The order of |\mvar| calls
-therefore drives the horizontal reading order of the diagram --
-reordering, inserting or holding back a |\mvar| nudges the
-visible arrangement without touching any grid coordinates, which
-is the primary lever a document author has over the look of the
-diagram.  Manual placement remains available through |gridx|/|gridy|
-keys on the |\mvar| call (see Section~\ref{sec:api}).  Wide
-diagrams can be capped to a maximum number of grid columns with
-|\numodelsetup{gridmaxx=N}|: when a row reaches |N|, the auto
-layout shifts the affected items up one row and continues filling.
+The velocity~$v$ grows through a flow with the rate~$g$, which labels
+the valve.  The height~$y$ changes with a rate that is a stock itself,
+so that valve has no name and a causal arrow comes from~$v$.
+Section~\ref{sec:detect} shows how the elements are found in the rules,
+Section~\ref{sec:placement} how they are placed, and
+Section~\ref{sec:order} how you steer the result.
+
+\subsubsection{How the elements are detected}\label{sec:detect}
+
+\paragraph{Nodes.}  Every |\mvar| gives one node, with a shape that
+follows from its type: a rectangle for a \texttt{stock}, a circle for an
+\texttt{aux} and a circle with two short horizontal dashes for a
+\texttt{constant}.  A \texttt{system} variable is not drawn.
+
+\paragraph{Flows.}  Flows are read from the rules of stocks only.  Each
+rule is split into additive terms at the top-level |+| and |-|:
+\begin{itemize}
+\item the term that carries the stock over, |+\S|, is dropped;
+\item every other term with a |+| is a candidate inflow, every term
+  with a |-| a candidate outflow;
+\item a difference in parentheses is split, so |(\A - \B)*\Dt| is an
+  inflow and an outflow; a sum in parentheses, |(\A + \B)*\Dt|, stays
+  one flow;
+\item a rule with |?:| contributes the terms of all its branches; a
+  term that occurs with both signs counts as an inflow.
+\end{itemize}
+What a term becomes depends on the variables in it.  System variables
+do not count, $\Delta t$ among them; the stock itself does.
+
+\begin{center}
+\numodelsetup{graphscalex=1.6, graphscaley=1.3}%
+\newmodelprefix{fa}%
+\mvar{Dt}{dt}{1}{}{2}{system}%
+\mvar{S}{S}{0}{}{2}{stock}%
+\mvar{F}{F}{1}{}{2}{aux}%
+\mrule{S}{\faS + \faF * \faDt}%
+\newmodelprefix{fb}%
+\mvar{Dt}{dt}{1}{}{2}{system}%
+\mvar{S}{S}{0}{}{2}{stock}%
+\mvar{F}{F}{1}{}{2}{aux}%
+\mrule{S}{\fbS - \fbF * \fbDt}%
+\newmodelprefix{fc}%
+\mvar{Dt}{dt}{1}{}{2}{system}%
+\mvar{S}{S}{0}{}{2}{stock}%
+\mrule{S}{\fcS + 0.5 * \fcDt}%
+\newmodelprefix{fd}%
+\mvar{Dt}{dt}{1}{}{2}{system}%
+\mvar{S}{S}{0}{}{2}{stock}%
+\mvar{G}{G}{1}{}{2}{constant}%
+\mrule{S}{\fdS + \fdG * \fdS * \fdDt}%
+\newmodelprefix{fe}%
+\mvar{Dt}{dt}{1}{}{2}{system}%
+\mvar{V}{V}{0}{}{2}{stock}%
+\mvar{S}{S}{0}{}{2}{stock}%
+\mrule{S}{\feS + \feV * \feDt}%
+\newmodelprefix{ff}%
+\mvar{Dt}{dt}{1}{}{2}{system}%
+\mvar{A}{A}{0}{}{2}{stock}%
+\mvar{B}{B}{0}{}{2}{stock}%
+\mvar{F}{F}{1}{}{2}{aux}%
+\mrule{A}{\ffA - \ffF * \ffDt}%
+\mrule{B}{\ffB + \ffF * \ffDt}%
+\newmodelprefix{fg}%
+\mvar{Dt}{dt}{1}{}{2}{system}%
+\mvar{A}{A}{0}{}{2}{stock}%
+\mvar{B}{B}{0}{}{2}{stock}%
+\mvar{K}{K}{1}{}{2}{constant}%
+\mrule{A}{\fgA - \fgK * \fgA * \fgDt}%
+\mrule{B}{\fgB + \fgK * \fgA * \fgDt}%
+\begin{tabular}{@{}m{3.6cm}m{5.1cm}m{4.6cm}@{}}
+\toprule
+Terms & Result (default style |tight|) & Diagram \\
+\midrule
+|+\F*\Dt| & One variable, not a stock: a valve named after~$F$.
+  & \graphicmodel[prefix=fa] \\[4pt]
+|-\F*\Dt| & The same, as an outflow.
+  & \graphicmodel[prefix=fb] \\[4pt]
+|+0.5*\Dt| & No variable: a valve without a name.
+  & \graphicmodel[prefix=fc] \\[4pt]
+|+\G*\S*\Dt| & Several variables: a valve without a name and an arrow
+  from each, here from the stock to its own valve (the feedback loop).
+  & \graphicmodel[prefix=fd] \\[4pt]
+|+\V*\Dt| & One variable that is a stock: a valve without a name and
+  an arrow from that stock.
+  & \graphicmodel[prefix=fe] \\[4pt]
+|-\F*\Dt| in the rule of~$A$, |+\F*\Dt| in the rule of~$B$
+  & The same term in two rules: one between-flow.
+  & \graphicmodel[prefix=ff] \\[4pt]
+|-\K*\A*\Dt| in the rule of~$A$, |+\K*\A*\Dt| in the rule of~$B$
+  & The same, with several variables: a between-flow without a name, with
+  an arrow from each.
+  & \graphicmodel[prefix=fg] \\
+\bottomrule
+\end{tabular}
+\numodelsetup{graphscalex=2, graphscaley=2}%
+\end{center}
+
+\paragraph{Between-flows.}  An outflow of one stock and an inflow of
+another become a single valve when the two terms are equal apart from
+spaces.  Factors count: |2*\P*\Dt| pairs with |2*\P*\Dt|, not with
+|3*\P*\Dt|.  Terms are compared whole, so |(\A - \B)*\K*\Dt| in two
+rules is one flow.  The valve is named only when the term has one
+variable that is not a stock.  The valve of |\K*\A*\Dt| stays empty,
+as a valve for such a term always does: a formula is not a name.  To
+name the flow, give it a variable of its own: |\mrule{Q}{\K*\A}|, then
+|-\Q*\Dt| and |+\Q*\Dt|.
+A variable that feeds more than one stock gets a shared valve; see
+Section~\ref{sec:shared-valve}.  When the variable already labels an
+inflow valve and the outflow term differs from it, as with |+3*\P*\Dt|
+and |-2*\P*\Dt|, the outflow gets a valve without a name and an arrow
+from~$P$.
+
+\paragraph{One valve per side.}  A stock has at most one inflow and one
+outflow valve.  When a rule has more terms on one side, the last of the
+named flows is kept and the others are left out, so |\S + \A*\Dt +
+\B*\Dt| shows only~$B$.  In the style |tight| the variable~$A$ then
+disappears from the diagram altogether.  Write |(\A + \B)*\Dt| for one
+valve with an arrow from each, or add an auxiliary for the total.
+
+\paragraph{Causal arrows.}  Each variable used in a rule gets an arrow
+to the variable that the rule computes.  There is no arrow from a
+system variable, and none from a flow variable to the stock it feeds
+or drains: there the valve shows the link.  Arrows to a valve without a
+name come from the term itself, as in the table.
+
+\paragraph{The diagram style.}  In the default style |tight| the
+variable of a named valve \emph{is} the valve: the auxiliary or constant
+is not drawn as a separate node, and any arrows to it end at the valve.
+In the styles |forrester| and |edu| the variable stays a node on its
+own row, with a causal arrow to the valve.  This matters for the
+placement below.  Section~\ref{sec:cfg} describes the |diagram-style|
+key, and the key \texttt{flowarrow-cloud-tip} for a cloud at the open
+end of a flow.
+
+\subsubsection{How the placement algorithm works}\label{sec:placement}
+
+The elements sit in the cells of a grid.  Columns are counted from the
+left, rows from the bottom, both from~0.  The cell size is set by
+|graphscalex| and |graphscaley|.  Stocks and valves fill row~0,
+auxiliaries row~1, constants row~2.  The layout is computed afresh for
+every |\graphicmodel|, in these steps:
+\begin{enumerate}
+\item \emph{Classify.}  The flows of Section~\ref{sec:detect} are
+  determined first, because they decide which variables need a place on
+  the upper rows.  In the style |tight| a valve variable does not; in
+  the other styles it does.
+\item \emph{Count.}  The algorithm counts $c$, the constants on their
+  own row, and $a$, the auxiliaries on their own row.
+\item \emph{Stocks.}  They are placed first, on row~0, in the order of
+  their |\mvar| lines.  A stock that is not yet placed brings along all
+  stocks it is connected to by between-flows, and that \emph{chain} is
+  placed as one block in the direction of the flow:
+  \begin{quote}
+  inflow valve, stock, between valve, stock, \ldots, outflow valve
+  \end{quote}
+  A valve always stands directly left or right of its stock, so flows
+  run from left to right.  When a block starting with an inflow valve
+  follows a block ending in an outflow valve, one column stays empty:
+  two adjacent valves would read as a between-flow.  With $w$ the width
+  of the whole row, it starts in column $\max(c,w)-w$, so a stock row
+  narrower than the constants ends under the last constant.
+\item \emph{Auxiliaries.}  They go on row~1 in the order of their
+  |\mvar| lines, skipping cells that are taken.  If there are more
+  constants than auxiliaries, the auxiliaries are centred under the
+  constants: the first one goes in column $\lfloor(c-a+1)/2\rfloor$,
+  and otherwise in column~0.
+\item \emph{Constants.}  They go on row~2 from column~0, in the order of
+  their |\mvar| lines.  When row~1 has no auxiliaries and no return
+  valve (see below) they go on row~1 instead, so that no row stays
+  empty.
+\item \emph{Arrows.}  Causal arrows are straight.  An arrow bends when
+  the centre of another element lies exactly on the line, and an arrow
+  from a stock to a valve on its own row bends because it would
+  otherwise run along the flow.  All other crossings stay, and
+  those are what the order of the |\mvar| lines can remove.
+\end{enumerate}
+
+\numodelsetup{graphscalex=1.7}%
+The next example shows the alignment; from here on the diagrams use
+|graphscalex=1.7| to fit next to their code.  There are three constants and
+one auxiliary, so $c=3$ and $a=1$, and the auxiliary starts in column
+$\lfloor(3-1+1)/2\rfloor=1$.  The stock row has a valve and a stock, so
+$w=2$ and the row starts in column $3-2=1$.
+
+\begin{modelside}
+\newmodelprefix{ala}
+\mvar{Dt}{dt}{1}{}{2}{system}
+\mvar{S}{S}{0}{}{2}{stock}
+\mvar{F}{F}{1}{}{2}{aux}
+\mvar{H}{H}{1}{}{2}{aux}
+\mvar{K}{K}{1}{}{2}{constant}
+\mvar{L}{L}{1}{}{2}{constant}
+\mvar{M}{M}{1}{}{2}{constant}
+\mrule{H}{\alaK + \alaL + \alaM}
+\mrule{F}{2 * \alaH}
+\mrule{S}{\alaS + \alaF * \alaDt}
+\graphicmodel
+\end{modelside}
+
+\paragraph{Closed loops.}  Between-flows can form a closed loop, as
+with two tanks that exchange water.  The first declared stock of the
+loop starts the chain, and the flow from the last stock back to the
+first is the \emph{return flow}.  Its valve goes on the row above the
+chain, in the middle cell, and the pipe curves through it from one inner
+top corner to the other.  The cells between the two outer stocks are
+taken; those above the outer stocks stay free for an auxiliary, which
+fits next to the pipe.  Row~1 is not empty now, so constants go on
+row~2.  Declaring $B$ first would swap the stocks and make $P$ the
+return flow.
+
+\begin{modelside}
+\newmodelprefix{loo}
+\mvar{Dt}{dt}{1}{}{2}{system}
+\mvar{A}{A}{9}{}{2}{stock}
+\mvar{B}{B}{0}{}{2}{stock}
+\mvar{P}{P}{}{}{2}{aux}
+\mvar{Q}{Q}{}{}{2}{aux}
+\mvar{K}{K}{1}{}{2}{constant}
+\mrule{P}{\looK * \looA}
+\mrule{Q}{\looK * \looB}
+\mrule{A}{\looA - \looP*\looDt + \looQ*\looDt}
+\mrule{B}{\looB + \looP*\looDt - \looQ*\looDt}
+\graphicmodel
+\end{modelside}
+
+\paragraph{Limiting the width.}  With |\numodelsetup{gridmaxx=N}| a row
+holds at most |N| columns.  When the next element does not fit,
+everything already placed on that row and above moves up one row, and
+filling continues in column~0 of the original row.  What you declare
+first therefore ends up on top, as in text.  The alignment of steps 3
+and~4 is switched off, and a chain is never split.  A chain with a
+return flow starts a new row, with a free row above it for the valve.
+
+\begin{modelside}
+\newmodelprefix{wra}
+\mvar{Dt}{dt}{1}{}{2}{system}
+\mvar{A}{A}{0}{}{2}{stock}
+\mvar{B}{B}{0}{}{2}{stock}
+\mvar{P}{P}{1}{}{2}{aux}
+\mvar{Q}{Q}{1}{}{2}{aux}
+\mrule{A}{\wraA + \wraP * \wraDt}
+\mrule{B}{\wraB + \wraQ * \wraDt}
+\numodelsetup{gridmaxx=3}
+\graphicmodel
+\numodelsetup{gridmaxx=0}
+\end{modelside}
+
+\paragraph{Fixed positions.}  With |\mvar[gridx=...,gridy=...]| a
+variable stays in that cell.  With only \texttt{gridx} it goes on the row of
+its type; |gridy| alone has no effect.  Automatic elements skip the
+occupied cell, a fixed variable does not count in $c$ or~$a$, and with
+|gridmaxx| rows move past it.  The valves of a fixed stock go in the
+columns next to it, on its own row; for a stock in column~0 the whole
+diagram moves one column to the right.
+
+\subsubsection{Controlling the layout with the order of the
+\texttt{\textbackslash mvar} lines}\label{sec:order}
+
+The order of the |\mvar| lines is the main thing you control, and it is
+safe to use: it does not change the computed results.  For the
+|\mrule| lines it is the other way round: their order decides the
+calculation, but the diagram is the same in every order.  Two side
+effects remain.  The |\mvar| order is also the order of the
+\emph{initial values} column of |\textmodel|, and a start value given
+as an expression can only use variables declared before it.
+
+Only the order \emph{within} a type counts:
+
+\begin{center}
+\begin{tabular}{@{}p{6.2cm}p{7.6cm}@{}}
+\toprule
+Change & Effect in the diagram \\
+\midrule
+Swap two |stock| lines & The blocks on row~0 change places. \\
+Swap two |aux| lines & They change places on row~1, unless one is a
+  valve in the style |tight|. \\
+Swap two |constant| lines & They change places on the constants row,
+  unless one is a valve in the style |tight|. \\
+Move an \texttt{aux} past a \texttt{stock} or \texttt{constant} & Nothing. \\
+Move a valve variable in the style |tight| & Nothing: the valve stays
+  next to its stock. \\
+Swap two stocks of one chain & Nothing inside the chain: it follows
+  the flow.  The chain stands where its first declared stock would
+  stand. \\
+Change the order of the terms in one rule & Which named flow keeps
+  the valve, if a side has more than one. \\
+Swap the stocks of a shared valve & An inflow valve goes before the
+  first declared stock, an outflow valve after the last. \\
+Declare another stock of a closed loop first & That stock starts the
+  chain, which decides which flow is the return flow. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{A worked example.}  A falling object with air resistance has
+two stocks and a chain of auxiliaries, which makes the order visible.
+A first version, with the variables in the order in which one might
+write them down.  Time and the stop condition are left out here and
+below: they play no part in the diagram.
+
+\begin{modelexample}
+\newmodelprefix{dra}
+\mvar{Dt}{\Delta t}{0.01}{\s}{2}{system}
+\mvar{S}{s}{0}{\m}{3}{stock}
+\mvar{V}{v}{0}{\m\per\s}{3}{stock}
+\mvar{A}{a}{}{\m\per\s\squared}{3}{aux}
+\mvar{Fres}{F_{res}}{}{\newton}{3}{aux}
+\mvar{Fz}{F_z}{}{\newton}{3}{aux}
+\mvar{Fw}{F_w}{}{\newton}{3}{aux}
+\mvar{M}{m}{0.5}{\kg}{2}{constant}
+\mvar{K}{k}{0.02}{\kg\per\m}{2}{constant}
+\mrule{Fz}{\draM * 9.81}
+\mrule{Fw}{\draK * \draV * \draV}
+\mrule{Fres}{\draFz - \draFw}
+\mrule{A}{\draFres / \draM}
+\mrule{V}{\draV + \draA * \draDt}
+\mrule{S}{\draS + \draV * \draDt}
+\graphicmodel
+\end{modelexample}
+
+The calculation runs from the velocity to the distance, but $s$ stands
+left of~$v$, so the arrow from $v$ to the valve of~$s$ points backwards.
+Swapping the two |stock| lines fixes that.  The other lines stay as they
+are, so row~1 and row~2 do not change.  (|\dragrules| stands for the six
+|\mrule| lines above, for the given prefix.)
+
+\begin{modelside}
+\newmodelprefix{drb}
+\mvar{Dt}{\Delta t}{0.01}{\s}{2}{system}
+\mvar{V}{v}{0}{\m\per\s}{3}{stock}
+\mvar{S}{s}{0}{\m}{3}{stock}
+\mvar{A}{a}{}{\m\per\s\squared}{3}{aux}
+\mvar{Fres}{F_{res}}{}{\newton}{3}{aux}
+\mvar{Fz}{F_z}{}{\newton}{3}{aux}
+\mvar{Fw}{F_w}{}{\newton}{3}{aux}
+\mvar{M}{m}{0.5}{\kg}{2}{constant}
+\mvar{K}{k}{0.02}{\kg\per\m}{2}{constant}
+\dragrules{drb}
+\graphicmodel
+\end{modelside}
+
+On row~1, $F_{res}$ stands left of both its inputs, so the arrow from
+$F_w$ has to bend over~$F_z$.  Putting $F_{res}$ between $F_z$
+and~$F_w$ gives two straight arrows.  The line of~$a$ can stay anywhere:
+in the style |tight|, $a$ is the valve of~$v$.
+
+\begin{modelside}
+\newmodelprefix{drc}
+\mvar{Dt}{\Delta t}{0.01}{\s}{2}{system}
+\mvar{V}{v}{0}{\m\per\s}{3}{stock}
+\mvar{S}{s}{0}{\m}{3}{stock}
+\mvar{A}{a}{}{\m\per\s\squared}{3}{aux}
+\mvar{Fz}{F_z}{}{\newton}{3}{aux}
+\mvar{Fres}{F_{res}}{}{\newton}{3}{aux}
+\mvar{Fw}{F_w}{}{\newton}{3}{aux}
+\mvar{M}{m}{0.5}{\kg}{2}{constant}
+\mvar{K}{k}{0.02}{\kg\per\m}{2}{constant}
+\dragrules{drc}
+\graphicmodel
+\end{modelside}
+
+Order alone cannot leave a gap.  Here $k$ stands in column~1 and is
+only needed by~$F_w$ in column~2.  This is where one fixed position
+helps; the rest stays automatic.
+
+\begin{modelside}
+\newmodelprefix{drd}
+\mvar{Dt}{\Delta t}{0.01}{\s}{2}{system}
+\mvar{V}{v}{0}{\m\per\s}{3}{stock}
+\mvar{S}{s}{0}{\m}{3}{stock}
+\mvar{A}{a}{}{\m\per\s\squared}{3}{aux}
+\mvar{Fz}{F_z}{}{\newton}{3}{aux}
+\mvar{Fres}{F_{res}}{}{\newton}{3}{aux}
+\mvar{Fw}{F_w}{}{\newton}{3}{aux}
+\mvar{M}{m}{0.5}{\kg}{2}{constant}
+\mvar[gridx=2, gridy=2]{K}{k}{0.02}{\kg\per\m}{2}{constant}
+\dragrules{drd}
+\graphicmodel
+\end{modelside}
+
+\paragraph{Chains follow the flow.}  Within a chain the order of the
+|\mvar| lines has no effect.  Here $B$ is declared first, but the flow
+runs from $A$ to~$B$, so $A$ stands on the left.  The chain as a whole
+takes the place of its first declared stock, so it comes before~$C$.
+
+\begin{modelside}
+\newmodelprefix{cha}
+\mvar{Dt}{dt}{1}{}{2}{system}
+\mvar{B}{B}{0}{}{2}{stock}
+\mvar{C}{C}{0}{}{2}{stock}
+\mvar{A}{A}{9}{}{2}{stock}
+\mvar{F}{F}{1}{}{2}{aux}
+\mrule{A}{\chaA - \chaF * \chaDt}
+\mrule{B}{\chaB + \chaF * \chaDt}
+\graphicmodel
+\end{modelside}
+
+\paragraph{The style changes what the order does.}  In the styles
+|forrester| and |edu| a valve variable needs a place on its row, so its
+|\mvar| line now counts.  Below is the last worked example again, with
+the style |edu|: $a$ is the first auxiliary and stands above its valve,
+but the arrow from $F_{res}$ to~$a$ has to bend over~$F_z$.  In the
+style |tight| that arrow went straight to the valve.  Choose the order
+for the style you use.
+
+\begin{modelside}
+\newmodelprefix{dre}
+\mvar{Dt}{\Delta t}{0.01}{\s}{2}{system}
+\mvar{V}{v}{0}{\m\per\s}{3}{stock}
+\mvar{S}{s}{0}{\m}{3}{stock}
+\mvar{A}{a}{}{\m\per\s\squared}{3}{aux}
+\mvar{Fz}{F_z}{}{\newton}{3}{aux}
+\mvar{Fres}{F_{res}}{}{\newton}{3}{aux}
+\mvar{Fw}{F_w}{}{\newton}{3}{aux}
+\mvar{M}{m}{0.5}{\kg}{2}{constant}
+\mvar[gridx=2, gridy=2]{K}{k}{0.02}{\kg\per\m}{2}{constant}
+\dragrules{dre}
+\graphicmodel[diagram-style=edu]
+\end{modelside}
+
+\numodelsetup{graphscalex=2}%
+\switchmodelprefix{ball}
 
 \subsection{\texttt{\textbackslash computemodel} +
 \texttt{\textbackslash diagrammodel} \textemdash{} numerical plot}
@@ -351,7 +772,7 @@ The same keys can also be passed as package options:
   (|\mvar[gridx=...,gridy=...]|) are kept where they are.  When
   wrapping is active the default centring of the aux row and the
   right-aligning of the stocks row are disabled, so the diagram fills
-  left-to-right, bottom-to-top.
+  left-to-right, top-to-bottom: what is declared first ends up on top.
 \item[\texttt{diagram-style}] Rendering style for the case where a
   helper or constant is the direct inflow/outflow of a stock.
   Three values:
@@ -1212,18 +1633,20 @@ physical models where a single Stefan--Boltzmann constant or
 friction coefficient drains several reservoirs into the same
 sink.
 
-Two flow-classification refinements support these layouts:
+A valve can also be shared around a between-flow: an extra stock with
+the same inflow term, or an extra source with the same outflow term,
+gets a curved branch to the valve of the between-flow.
+
+Two rules of the flow classification matter for these layouts:
 \begin{itemize}
-\item The flow-variable heuristic prefers \texttt{aux} and
-  \texttt{stock} variables over \texttt{constant}s when both
-  appear in the same additive term, so an inflow valve carries
-  the meaningful rate variable instead of an earlier-declared
-  scaling constant.
-\item Top-level parenthesised terms of the form
-  |(A - B)*C| are distributed into |+A*C, -B*C| before
-  classification, so |A| surfaces as the inflow valve and
-  |B| (typically a radiative or dissipative loss involving a
-  constant) surfaces as the outflow valve.  A sum such as
+\item A term with more than one variable has no flow variable.  In the
+  rules of two stocks with opposite signs it is a between-flow, but it
+  cannot share a valve with a third stock (Section~\ref{sec:detect}).
+  To share a flow, give it a variable of its own.
+\item Top-level parenthesised terms of the form |(A - B)*C| are
+  distributed into |+A*C, -B*C| before classification, so a difference
+  gives an inflow and an outflow, typically a gain and a loss.  With
+  $C=\Delta t$ the valves are named after |A| and |B|.  A sum such as
   |(A + B)*C| stays one flow.
 \end{itemize}
 

@@ -1,0 +1,71 @@
+% Regression test: a flow that closes a loop of stocks.  Stroom A -> B
+% stays straight; the flow back from B to A leaves the inner top corner
+% of B, runs along its valve on the row above and enters the inner top
+% corner of A, as Coach writes such a flow: x and y halfway the ends,
+% the valve at flowctrl.
+\input{regression-test.tex}
+\documentclass{article}
+\usepackage[syntax=NL]{numodel}
+\usepackage{numodel-coach}
+\begin{document}
+\START
+\OMIT
+\newmodelprefix{w}
+\mvar{T}{t}{0}{\s}{2}{systeem}
+\mvar{Dt}{dt}{1}{\s}{2}{systeem}
+\mvar{A}{V_A}{100}{\litre}{3}{voorraad}
+\mvar{B}{V_B}{0}{\litre}{3}{voorraad}
+\mvar{P}{P}{}{\litre\per\s}{3}{hulp}
+\mvar{Q}{Q}{}{\litre\per\s}{3}{hulp}
+\mvar{K}{k}{0.1}{\per\s}{2}{constante}
+\mrule{P}{\wK * \wA}
+\mrule{Q}{\wK * \wB}
+\mrule{A}{\wA - \wP * \wDt + \wQ * \wDt}
+\mrule{B}{\wB + \wP * \wDt - \wQ * \wDt}
+\mrule{T}{\wT + \wDt}
+\mstop{\wT >= 60}
+\computemodel
+\TIMO
+\newcommand\showflows[1]{\directlua{
+  local f = io.open("#1.cma7", "rb")
+  local d = f:read("a"); f:close()
+  local tree = numodelcoach.parse(d)
+  local xml
+  for _, it in ipairs(tree.items) do
+    if it[2] == "ModelXML" then xml = it[4][1][5]:sub(5) end
+  end
+  local tag
+  for line in xml:gmatch("[^\string\r\string\n]+") do
+    local t = line:match("<([A-Z][a-z]+) locked")
+    if t then tag = t end
+    if tag == "State" or tag == "Constant" or tag == "Flow" then
+      if line:match("<label>") or line:match("<[xy]>")
+         or line:match("<fig[12][xy]?>") or line:match("<flowctrl") then
+        texio.write_nl(line:match("^ *(.-)$"))
+      end
+    end
+  end}}
+\TYPE{=== tight ===}
+\coachmodel[mode=graphic, graphic-style=tight]{loop-tight}
+\showflows{loop-tight}
+\TYPE{=== edu ===}
+\coachmodel[mode=graphic, graphic-style=edu]{loop-edu}
+\showflows{loop-edu}
+\TYPE{=== no variable of their own: flows k*V_A and k*V_B ===}
+\OMIT
+\newmodelprefix{u}
+\mvar{T}{t}{0}{\s}{2}{systeem}
+\mvar{Dt}{dt}{1}{\s}{2}{systeem}
+\mvar{A}{V_A}{100}{\litre}{3}{voorraad}
+\mvar{B}{V_B}{0}{\litre}{3}{voorraad}
+\mvar{K}{k}{0.1}{\per\s}{2}{constante}
+\mrule{A}{\uA - \uK * \uA * \uDt + \uK * \uB * \uDt}
+\mrule{B}{\uB + \uK * \uA * \uDt - \uK * \uB * \uDt}
+\mrule{T}{\uT + \uDt}
+\mstop{\uT >= 60}
+\computemodel
+\TIMO
+\coachmodel[mode=graphic, graphic-style=tight]{loop-unnamed}
+\showflows{loop-unnamed}
+\TYPE{=== End ===}
+\end{document}

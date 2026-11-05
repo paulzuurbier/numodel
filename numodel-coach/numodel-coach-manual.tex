@@ -152,7 +152,10 @@ of the rules). The model is translated as follows:
     initial value.
   \item Every variable a formula uses gets an arrow (relation) to it.
   \item The positions follow \cs{graphicmodel}'s layout in the
-    matching style; Coach lets pupils move everything.
+    matching style; Coach lets pupils move everything. A flow that
+    closes a loop of stocks runs back over the row above, with right
+    angles as Coach draws its flows: from the inner top corner of one
+    stock, along its valve, to the inner top corner of the other.
 \end{itemize}
 A model that cannot be drawn this way -- a stock rule with a term
 without $\Delta t$ (|n := n + 1|), a conditional rule using $\Delta t$,
