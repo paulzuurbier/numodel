@@ -1,6 +1,6 @@
 -- ====================================================================
 -- numodel.lua --- Lua data store for the numodel package (per-prefix)
--- numodel.lua  v0.13.0  2026/11/05
+-- numodel.lua  v0.13.1  2026/11/12
 -- ====================================================================
 --
 -- Copyright (C) 2026 Paul Zuurbier <mail@paulzuurbier.nl>
@@ -14,7 +14,8 @@
 -- The Current Maintainer of this work is Paul Zuurbier.
 --
 -- This work consists of the files numodel.dtx and numodel.ins, the
--- derived file numodel.sty, and the companion Lua module numodel.lua.
+-- derived files numodel.sty, numodel-EN.def, numodel-NL.def and
+-- numodel-FPEVAL.def, and the companion Lua module numodel.lua.
 -- ====================================================================
 -- Stores values per (prefix, variable name).  Each model (prefix)
 -- has its own varlist, steps and step counter.
@@ -2442,7 +2443,12 @@ end
 --   * Relational expressions combined with En/Of/Niet must be in
 --     parentheses: (x > 1) En (x < 2).
 --   * l3fp binds juxtaposition tighter than / (1/2pi = 1/(2pi)); Coach
---     needs an explicit, parenthesised product.
+--     needs an explicit, parenthesised product.  That holds for a number
+--     or constant next to one (2pi).  Next to parentheses l3fp gives
+--     juxtaposition the priority of * (1/2(a+b) = (1/2)*(a+b)), and so
+--     it is for a model variable: \fp_eval gets it as its value in
+--     parentheses (\__numodel_fp_wrap:N in numodel.dtx), so
+--     1/2\m\v^2 = (1/2)*m*v^2 in both engines and in the export.
 -- Parentheses the user wrote are kept; others are added only where
 -- needed.
 
@@ -2562,12 +2568,22 @@ local function parse(toks, W)
             if tk.t == "op" and infix_bp[tk.s] then
                 op, bp = tk.s, infix_bp[tk.s]
             elseif starts_operand(tk) then
-                op, bp = "imul", infix_bp.imul
+                -- Tight only between bare numbers and names (2pi); a
+                -- variable or a parenthesis on either side makes it an
+                -- ordinary product.
+                local prev = toks[pos - 1]
+                if (prev.t == "num" or prev.t == "id")
+                   and (tk.t == "num" or tk.t == "id") then
+                    op, bp = "imul", infix_bp.imul
+                else
+                    op, bp = "jmul", infix_bp["*"]
+                end
             else
                 break        -- ")", ",", ":" or junk: let the caller see it
             end
             if bp <= rbp then break end
-            if op ~= "imul" then take() end
+            if op ~= "imul" and op ~= "jmul" then take() end
+            if op == "jmul" then op = "*" end
             if op == "?" then
                 local a = expr(0)
                 if peek() and peek().t == "op" and peek().s == ":" then take() end

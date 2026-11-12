@@ -20,3 +20,18 @@ numodel-plot/numodel-plot.sty
 *-ctan.curlopt
 *.zip
 *.tds.zip
+numodel/numodel-FPEVAL.def
+numodel-coach/numodel-coach.sty
+
+# TeX by-products of typesetting manuals, examples and tests in place
+*.aux
+*.log
+*.out
+*.toc
+*.listing
+*.synctex.gz
+
+# Editor / OS / tool leftovers
+.DS_Store
+~$*
+.claude/settings.local.json

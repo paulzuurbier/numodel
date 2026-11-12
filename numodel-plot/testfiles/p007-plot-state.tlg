@@ -1,0 +1,13 @@
+This is a generated file for the l3build validation system.
+Don't change this file in any respect.
+=== range of exactly 10^6 and 10^9 ===
+x range: 0 .. 1000000, 100000 per cm, exponent 6
+y range: 0 .. 1000000000, 100000000 per cm, exponent 9
+=== axis without range ===
+constant 3: y range 0 .. 3, 0.5 per cm
+constant -0.2: y range -0.2 .. 0, 0.02 per cm
+all zero: x range 0 .. 1, y range 0 .. 1
+=== nothing carries over to the next plot ===
+numodel/auto: \long macro:#1\pgfeov ->\pgfkeysalso {}\pgfkeysalso {axis x line*=middle, set layers, /pgfplots/numodel/xticklabel halo}\pgfkeysalso {every x tick scale label/.style={at={(xticklabel cs:1.05)}, anchor=south west},every y tick scale label/.style={at={(yticklabel cs:1.05)}, anchor=south east}}\pgfkeysalso {xlabel style={at={(axis cs:\xmax ,0)}, anchor=west, xshift=1em}}\pgfkeysalso {scaled y ticks=base 10:\nmp@ylabelexpneg }\pgfkeysalso {ytick scale label code/.code={}}
+numodel/auto: \long macro:#1\pgfeov ->\pgfkeysalso {}
+(p007-plot-state.aux)

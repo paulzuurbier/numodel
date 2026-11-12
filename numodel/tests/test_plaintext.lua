@@ -17,6 +17,10 @@ local expr_cases = {
     { "1/2pi",                    "1/(2*Pi)" },
     { "2pi/3",                    "2*Pi/3" },
     { "3\\x ",                    "3*x" },
+    -- juxtaposition next to a variable or a parenthesis: priority of *
+    { "1/2\\a \\b ^2",            "1/2*a*b^2" },
+    { "\\a /2(\\b +1)",           "a/2*(b + 1)" },
+    { "\\a /2\\b ",               "a/2*b" },
     { "\\x (\\a + \\b )",         "x*(a + b)" },
     { "\\a /(\\b *\\c )",         "a/(b*c)" },
     { "\\a - (\\b + \\c )",       "a - (b + c)" },

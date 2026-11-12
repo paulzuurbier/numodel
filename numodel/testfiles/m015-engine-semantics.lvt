@@ -1,0 +1,66 @@
+% Regression test: what a rule means, in both engines and on paper.
+% Covered:
+%   * a negative variable under a power or next to a factor: \fp_eval
+%     used to read \qV^2 with v = -3 as -3^2 = -9 (now (-3)^2), also in
+%     a start value that refers to other variables;
+%   * juxtaposition next to parentheses or a variable has the priority
+%     of *, in \fp_eval and in Lua: k/2(k+1) = (k/2)*(k+1),
+%     1/2\qM\qV^2 = (1/2)*m*v^2; engine=compare reports no difference;
+%   * a second \computemodel starts from the start values again;
+%   * \textmodel: ceil and round(x,n) of a sum keep the sum together,
+%     != and ! are translated;
+%   * \NumodelForEachVar includes the current model.
+\input{regression-test.tex}
+\documentclass{article}
+\usepackage[syntax=EN]{numodel}
+\begin{document}
+\START
+\OMIT
+\ExplSyntaxOn
+\cs_new_protected:Npn \showrules
+  { \seq_map_inline:Nn \g_mrule_seq { \TYPE { \tl_to_str:n {##1} } } }
+\ExplSyntaxOff
+\newmodelprefix{q}
+\mvar{T}{t}{0}{\s}{2}{system}
+\mvar{Dt}{dt}{1}{\s}{2}{system}
+\mvar{M}{m}{4}{\kg}{2}{constant}
+\mvar{V}{v}{-3}{\m\per\s}{2}{stock}
+\mvar{K}{k}{2}{}{2}{constant}
+\mvar{E}{E}{0.5 * \qM * \qV^2}{\J}{2}{aux}
+\mvar{F}{F}{}{\N}{2}{aux}
+\mvar{W}{w}{}{}{2}{aux}
+\mvar{H}{h}{}{\J}{2}{aux}
+\mrule{F}{sign(\qV) * \qK * \qV^2}
+\mrule{W}{\qK/2(\qK+1)}
+\mrule{H}{1/2\qM\qV^2}
+\mrule{T}{\qT + \qDt}
+\mstop{\qT >= 2}
+\TIMO
+\TYPE{=== start value with a negative variable under a power ===}
+\TYPE{E = \qE}
+\TYPE{=== engine=fpeval ===}
+\computemodel[engine=fpeval]
+\TYPE{steps \qsteps, F \mstep{F}{1}, w \mstep{W}{1}, h \mstep{H}{1}}
+\TYPE{=== engine=lua, same model: starts from the start values ===}
+\computemodel[engine=lua]
+\TYPE{steps \qsteps, F \mstep{F}{1}, w \mstep{W}{1}, h \mstep{H}{1}}
+\TYPE{=== engine=compare: no warning ===}
+\computemodel[engine=compare]
+\TYPE{steps \qsteps, t \qT}
+\TYPE{=== \string\textmodel: ceil, round, !=, ! ===}
+\OMIT
+\newmodelprefix{d}
+\mvar{A}{a}{1}{}{2}{constant}
+\mvar{B}{b}{2}{}{2}{constant}
+\mvar{C}{c}{}{}{2}{aux}
+\mrule{C}{ceil(\dA + \dB)}
+\mrule{C}{ceil(\dA * \dB)}
+\mrule{C}{round(\dA + 0.123, 2)}
+\mrule{C}{round(\dA * \dB, 2)}
+\mrule{C}{\dA != \dB ? 1 : 0}
+\mstop{!(\dA < \dB)}
+\TIMO
+\showrules
+\TYPE{=== \string\NumodelForEachVar: every model, the current one too ===}
+\NumodelForEachVar{\TYPE{##1}}
+\end{document}

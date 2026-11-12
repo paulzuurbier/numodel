@@ -28,7 +28,7 @@
 %
 %    \begin{macrocode}
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{numodel-plot}[2026/11/05 v0.13.0 Auto-sizing PGFPlots engine]
+\ProvidesPackage{numodel-plot}[2026/11/12 v0.13.1 Auto-sizing PGFPlots engine]
 
 \makeatletter
 
@@ -99,8 +99,19 @@
     xlabel near ticks,
     ylabel near ticks,
     ylabel style={rotate=-90},
-    axis line style={-}
-  }
+    axis line style={-},
+    % What \calcplotdims works out for the plot at hand; last, so it is
+    % in force whenever numodel/axis is (see numodel/auto below).
+    /pgfplots/numodel/auto
+  },
+  % Settings that depend on the data of one plot: where the axes and
+  % their labels go, the tick-label halo, the power of ten of the tick
+  % labels.  \calcplotdims empties this style and fills it again at
+  % every call, so nothing carries over from one plot to the next.
+  % (They used to be appended to numodel/axis itself, where two
+  % \drawplot in the same group added up: the second plot got the
+  % tick scaling of the first.)
+  numodel/auto/.style={}
 }
 
 % Glyph-following halo used by the `numodel/...ticklabel halo' styles.
@@ -607,16 +618,16 @@
 \ExplSyntaxOff
 
 \newcommand{\pznmpAppendXScaleTicks}[1]{%
-  \pgfplotsset{numodel/axis/.append style={scaled x ticks=base 10:#1}}%
+  \pgfplotsset{numodel/auto/.append style={scaled x ticks=base 10:#1}}%
 }
 \newcommand{\pznmpAppendYScaleTicks}[1]{%
-  \pgfplotsset{numodel/axis/.append style={scaled y ticks=base 10:#1}}%
+  \pgfplotsset{numodel/auto/.append style={scaled y ticks=base 10:#1}}%
 }
 \newcommand{\pznmpSuppressXScaleLabel}{%
-  \pgfplotsset{numodel/axis/.append style={xtick scale label code/.code={}}}%
+  \pgfplotsset{numodel/auto/.append style={xtick scale label code/.code={}}}%
 }
 \newcommand{\pznmpSuppressYScaleLabel}{%
-  \pgfplotsset{numodel/axis/.append style={ytick scale label code/.code={}}}%
+  \pgfplotsset{numodel/auto/.append style={ytick scale label code/.code={}}}%
 }
 
 \ExplSyntaxOn
@@ -823,7 +834,7 @@
   }{
     \edef\nmp@xmag{\fpeval{max(abs(\xmin),abs(\xmax))}}
     \edef\nmp@xlabelexp{\fpeval{
-      \nmp@xmag > 0 ? 3*floor(ln(\nmp@xmag)/ln(10)/3) : 0
+      \nmp@xmag > 0 ? 3*floor(logb(\nmp@xmag)/3) : 0
     }}
     \ifnum\nmp@xlabelexp=0\relax
       \__numodelplot_xlabel_emit_unscaled:
@@ -850,7 +861,7 @@
   }{
     \edef\nmp@ymag{\fpeval{max(abs(\ymin),abs(\ymax))}}
     \edef\nmp@ylabelexp{\fpeval{
-      \nmp@ymag > 0 ? 3*floor(ln(\nmp@ymag)/ln(10)/3) : 0
+      \nmp@ymag > 0 ? 3*floor(logb(\nmp@ymag)/3) : 0
     }}
     \ifnum\nmp@ylabelexp=0\relax
       \__numodelplot_ylabel_emit_unscaled:
@@ -869,9 +880,23 @@
 }
 \ExplSyntaxOff
 
+% An axis without range -- a constant series, a single point -- runs
+% from 0 to the value; one that is 0 throughout from 0 to 1.
+\newcommand{\nmp@widen}[2]{%
+  \ifnum\fpeval{(#1) = (#2) ? 1 : 0}=1
+    \edef#1{\fpeval{min(0,#1)}}%
+    \edef#2{\fpeval{max(0,#2)}}%
+    \ifnum\fpeval{(#1) = (#2) ? 1 : 0}=1 \def#2{1}\fi
+  \fi
+}
 \newcommand{\calcplotdims}{%
-\edef\nmp@xlog{\fpeval{floor(ln(\xmax-\xmin)/ln(10))}}%
-\edef\nmp@ylog{\fpeval{floor(ln(\ymax-\ymin)/ln(10))}}%
+\pgfplotsset{numodel/auto/.style={}}%
+\nmp@widen\xmin\xmax
+\nmp@widen\ymin\ymax
+% logb is the decimal exponent, exact; floor(ln(x)/ln(10)) is one too
+% low at 10^6 and 10^9.
+\edef\nmp@xlog{\fpeval{logb(\xmax-\xmin)}}%
+\edef\nmp@ylog{\fpeval{logb(\ymax-\ymin)}}%
 \edef\nmp@xS{\fpeval{(\xmax-\xmin) / (10^\nmp@xlog)}}%
 \edef\nmp@yS{\fpeval{(\ymax-\ymin) / (10^\nmp@ylog)}}%
 \edef\xcm{\fpeval{%
@@ -916,58 +941,58 @@
 % white halo.  Edge placements (top / default bottom) leave the
 % labels on the white margin, so no halo.
 \ifnum\nmp@yStraddles=1
-  \pgfplotsset{numodel/axis/.append style={axis x line*=middle, set layers,
+  \pgfplotsset{numodel/auto/.append style={axis x line*=middle, set layers,
     /pgfplots/numodel/xticklabel halo}}%
 \else
   \ifnum\nmp@yAllNonPos=1
-    \pgfplotsset{numodel/axis/.append style={axis x line*=top}}%
+    \pgfplotsset{numodel/auto/.append style={axis x line*=top}}%
   \fi
 \fi
 % Likewise the y-axis only gets a halo when it is drawn through
 % the middle (data straddles x=0).
 \ifnum\nmp@xStraddles=1
-  \pgfplotsset{numodel/axis/.append style={axis y line*=middle, set layers,
+  \pgfplotsset{numodel/auto/.append style={axis y line*=middle, set layers,
     /pgfplots/numodel/yticklabel halo}}%
 \else
   \ifnum\nmp@xAllNonPos=1
-    \pgfplotsset{numodel/axis/.append style={axis y line*=right}}%
+    \pgfplotsset{numodel/auto/.append style={axis y line*=right}}%
   \fi
 \fi
 \edef\nmp@axisMoved{\fpeval{(\nmp@yStraddles || \nmp@yAllNonPos || \nmp@xStraddles || \nmp@xAllNonPos) ? 1 : 0}}%
 \ifnum\nmp@axisMoved=1
-\pgfplotsset{numodel/axis/.append style={%
+\pgfplotsset{numodel/auto/.append style={%
   every x tick scale label/.style={at={(xticklabel cs:1.05)}, anchor=south west},%
   every y tick scale label/.style={at={(yticklabel cs:1.05)}, anchor=south east}%
 }}%
 \fi
 \edef\nmp@fourQuad{\fpeval{(\nmp@xStraddles && \nmp@yStraddles) ? 1 : 0}}%
 \ifnum\nmp@fourQuad=1
-\pgfplotsset{numodel/axis/.append style={%
+\pgfplotsset{numodel/auto/.append style={%
   xlabel style={at={(axis cs:\xmax,0)}, anchor=west, xshift=1em},%
   ylabel style={at={(axis cs:0,\ymax)}, anchor=south, yshift=1em, rotate=0}%
 }}%
 \fi
 \edef\nmp@qIandII{\fpeval{(\nmp@xStraddles && \ymin>=0) ? 1 : 0}}%
 \ifnum\nmp@qIandII=1
-\pgfplotsset{numodel/axis/.append style={%
+\pgfplotsset{numodel/auto/.append style={%
   ylabel style={at={(axis cs:0,\ymax)}, anchor=south, yshift=1em, rotate=0}%
 }}%
 \fi
 \edef\nmp@qIIandIII{\fpeval{(\nmp@yStraddles && \nmp@xAllNonPos) ? 1 : 0}}%
 \ifnum\nmp@qIIandIII=1
-\pgfplotsset{numodel/axis/.append style={%
+\pgfplotsset{numodel/auto/.append style={%
   xlabel style={at={(axis cs:\xmin,0)}, anchor=east, xshift=-1em}%
 }}%
 \fi
 \edef\nmp@qIIIandIV{\fpeval{(\nmp@xStraddles && \nmp@yAllNonPos) ? 1 : 0}}%
 \ifnum\nmp@qIIIandIV=1
-\pgfplotsset{numodel/axis/.append style={%
+\pgfplotsset{numodel/auto/.append style={%
   ylabel style={at={(axis cs:0,\ymin)}, anchor=north, yshift=-1em, rotate=0}%
 }}%
 \fi
 \edef\nmp@qIVandI{\fpeval{(\nmp@yStraddles && \xmin>=0) ? 1 : 0}}%
 \ifnum\nmp@qIVandI=1
-\pgfplotsset{numodel/axis/.append style={%
+\pgfplotsset{numodel/auto/.append style={%
   xlabel style={at={(axis cs:\xmax,0)}, anchor=west, xshift=1em}%
 }}%
 \fi
@@ -975,7 +1000,7 @@
 \ifdefined\ylabelqty\ifdefined\ylabelunit\ylabelbuild\fi\fi
 }
 
-\newcommand{\drawplot}[1]{
+\newcommand{\drawplot}[1]{%
   \calcplotdims
   \begin{tikzpicture}
     % Resolve halo-color=auto against the *current* surroundings; the
@@ -985,6 +1010,8 @@
       numodel/grid,
       numodel/ticks,
       numodel/axis,
+      % Again, for a document that has replaced numodel/axis wholesale.
+      numodel/auto,
       xlabel=\xlabel,
       ylabel=\ylabel,
       xmin=\xmin, xmax=\xmax,
@@ -997,7 +1024,7 @@
     ]
       #1
     \end{axis}
-  \end{tikzpicture}
+  \end{tikzpicture}%
 }
 
 \makeatother

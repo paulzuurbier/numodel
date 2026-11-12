@@ -1,6 +1,6 @@
 -- ====================================================================
 -- numodel-coach.lua --- write numodel models as CMA Coach 7 files
--- numodel-coach.lua  v0.13.0  2026/11/05
+-- numodel-coach.lua  v0.13.1  2026/11/12
 -- ====================================================================
 --
 -- Copyright (C) 2026 Paul Zuurbier <mail@paulzuurbier.nl>

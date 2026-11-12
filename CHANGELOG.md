@@ -11,6 +11,84 @@ and the bundle adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.13.1] — 2026-11-12
+
+A review of the whole bundle. Three changes in behaviour, all of them
+corrections: `engine=fpeval` computes differently for a negative
+variable under a power, a product without `*` next to a variable or a
+parenthesis has the priority of `*` in both engines, and a second
+`\computemodel` for the same model starts from the start values.
+
+### numodel
+
+#### Fixed
+- `engine=fpeval` (also the reference of `engine=compare`, and the
+  fallback of `engine=lua`) read a variable as the digits of its value:
+  with v = −3, `\ballV^2` was `-3^2` = −9, and `2\ballV` was `2-3`.
+  Every model variable is now one operand, as in the Lua engine. The
+  same holds for a start value that refers to other variables.
+  **Results change** for models computed with `fpeval` that raise a
+  negative variable to a power.
+- The Lua engine and the Coach export gave a product without `*` next
+  to a parenthesis or a variable a higher priority than `/`, where
+  `\fp_eval` does not: `\ballK/2(\ballK+1)` was k/(2(k+1)) in Lua and
+  (k/2)(k+1) in `\fp_eval`. Both now give it the priority of `*`, so
+  `1/2\ballM\ballV^2` is ½mv². Only a number next to a constant
+  (`1/2pi`) keeps l3fp's tighter binding.
+- A second `\computemodel` for the same model continued from the final
+  values of the first and stopped after one step. Every
+  `\computemodel` now starts from the start values.
+- `\textmodel` showed `ceil(a+b)` as −INT(−a+b) and `round(a+b, 2)` as
+  ROUND(a+b·10²)/10²; a sum or difference now keeps its parentheses,
+  as in the Coach export.
+- `\textmodel` translates `!=` (≠) and `!` (NOT / NIET); they were
+  printed as typed.
+- `\NumodelForEachVar` skipped the variables of the current model.
+  The manual said the name is `#1`; it is `##1` (a single `#1` gives
+  the prefix).
+- `\<name>pre` evaluated a start value given as an expression anew at
+  every use, with the values the variables had by then.
+- Display names are inserted as written instead of fully expanded, so
+  a fragile command in a name no longer breaks `\textmodel`,
+  `\graphicmodel` or the axis label of `\diagrammodel`.
+
+#### Added
+- Regression test `m015-engine-semantics`.
+
+### numodel-plot
+
+#### Fixed
+- Two `\drawplot` (or `\calcplotdims`) in the same group: the second
+  plot inherited the settings worked out for the first — an axis
+  through the middle, and the power of ten of the tick labels, so an
+  axis up to 5 could read 0 … 0,005. These settings now live in a
+  style of their own, `numodel/auto`, which `\calcplotdims` rebuilds at
+  every call. `\drawplot` applies it; an `axis` environment of your
+  own after a bare `\calcplotdims` should list `numodel/axis,
+  numodel/auto` when `numodel/axis` has been replaced wholesale.
+- An axis without range — a constant series such as v of a uniform
+  motion, or a single point — ended in `ln(0)` and a cascade of
+  errors. It now runs from 0 to the value (from 0 to 1 when the value
+  is 0).
+- A range or a maximum of exactly 10⁶ or 10⁹ got a decimal exponent
+  one too low, so an axis up to 10⁶ m was labelled in km with ticks up
+  to 1000 instead of in Mm. The exponent now comes from `logb`.
+- `\drawplot` no longer adds a space before and after the picture.
+
+#### Added
+- Regression test `p007-plot-state`.
+
+### numodel-coach
+
+- Follows numodel: a product without `*` next to a parenthesis or a
+  variable is exported with the priority of `*`.
+
+### Repository
+
+- TeX by-products (`.aux`, `.log`, `.toc`, …), `.DS_Store` and a Word
+  lock file are no longer tracked; `.gitignore` covers them and the
+  generated `numodel-FPEVAL.def` and `numodel-coach.sty`.
+
 ## [0.13.0] — 2026-11-05
 
 `\graphicmodel` and the graphical Coach model draw closed loops of

@@ -1,0 +1,68 @@
+% Regression test: \calcplotdims on awkward ranges, and no state left
+% behind for the next plot.
+% Covered:
+%   * a range of exactly 10^6 or 10^9: the decimal exponent used to
+%     come out one too low (floor(ln(x)/ln(10))), so an axis up to 10^6
+%     was scaled by 10^3 instead of 10^6;
+%   * an axis without range (a constant series, a single point) used to
+%     end in ln(0); it now runs from 0 to the value, or from 0 to 1;
+%   * the settings \calcplotdims works out for one plot (axis through
+%     the middle, power of ten of the tick labels) used to be appended
+%     to numodel/axis and so reached the next plot in the same group.
+\input{regression-test.tex}
+\documentclass{article}
+\usepackage{siunitx}
+\usepackage{numodel-plot}
+\begin{document}
+\START
+\makeatletter
+\newcommand\showauto{%
+  \pgfkeysgetvalue{/pgfplots/numodel/auto/.@cmd}\autostyle
+  \TYPE{numodel/auto: \meaning\autostyle}}
+\TYPE{=== range of exactly 10^6 and 10^9 ===}
+\OMIT
+\def\xmin{0}\def\xmax{1000000}
+\def\ymin{0}\def\ymax{1000000000}
+\def\xlabelqty{s}\def\xlabelunit{\m}
+\def\ylabelqty{E}\def\ylabelunit{\J}
+\calcplotdims
+\TIMO
+\TYPE{x range: \xmin\space.. \xmax, \xtickdistance\space per cm, exponent \nmp@xlabelexp}
+\TYPE{y range: \ymin\space.. \ymax, \ytickdistance\space per cm, exponent \nmp@ylabelexp}
+\TYPE{=== axis without range ===}
+\OMIT
+\def\xmin{0}\def\xmax{5}
+\def\ymin{3}\def\ymax{3}
+\calcplotdims
+\TIMO
+\TYPE{constant 3: y range \ymin\space.. \ymax, \ytickdistance\space per cm}
+\OMIT
+\def\xmin{0}\def\xmax{5}
+\def\ymin{-0.2}\def\ymax{-0.2}
+\calcplotdims
+\TIMO
+\TYPE{constant -0.2: y range \ymin\space.. \ymax, \ytickdistance\space per cm}
+\OMIT
+\def\xmin{0}\def\xmax{0}
+\def\ymin{0}\def\ymax{0}
+\calcplotdims
+\TIMO
+\TYPE{all zero: x range \xmin\space.. \xmax, y range \ymin\space.. \ymax}
+\TYPE{=== nothing carries over to the next plot ===}
+\OMIT
+\def\xmin{0}\def\xmax{10}
+\def\ymin{-5000}\def\ymax{5000}
+\def\xlabelqty{t}\def\xlabelunit{\s}
+\def\ylabelqty{F}\def\ylabelunit{\N}
+\calcplotdims
+\TIMO
+\showauto
+\OMIT
+\def\xmin{0}\def\xmax{10}
+\def\ymin{0}\def\ymax{5}
+\def\xlabelqty{t}\def\xlabelunit{\s}
+\def\ylabelqty{v}\def\ylabelunit{\m\per\s}
+\calcplotdims
+\TIMO
+\showauto
+\end{document}

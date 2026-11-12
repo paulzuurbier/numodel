@@ -1327,9 +1327,26 @@ model's data agrees exactly with the model.  Every \textsf{l3fp}
 function and construct is available, also the rare ones the Lua
 translator does not know (a model using one falls back to |fpeval| by
 itself).  |engine=fpeval| is the reference for |engine=compare|, and it
-computes exactly as \textsf{numodel}~0.10 and earlier did.  The price is speed: choose it when exact decimal arithmetic
+computes as \textsf{numodel}~0.10 and earlier did.  The price is speed: choose it when exact decimal arithmetic
 matters more than compilation time, for instance a short model whose
 step-by-step values are discussed digit by digit.
+
+\textbf{A variable is one operand.}  In both engines a model variable
+counts as a single quantity, whatever its value: with $v = -3$,
+|\ballV^2| is $(-3)^2 = 9$.  (Up to \textsf{numodel}~0.13.0 the
+|fpeval| engine read this as $-3^2 = -9$.)  A product without
+multiplication sign next to a variable or a parenthesis has the
+priority of |*|, so |1/2\ballM\ballV^2| is $\frac12 m v^2$ and
+|\ballK/2(\ballK+1)| is $(k/2)\cdot(k+1)$; only a number next to a
+constant keeps \textsf{l3fp}'s tighter binding (|1/2pi| is
+$1/(2\pi)$).  Writing the |*| is clearer in any case.  A macro that is
+\emph{not} a model variable is still inserted as its digits: put it in
+parentheses when it can be negative.
+
+\textbf{Running a model again.}  Every |\computemodel| starts from the
+start values of the |\mvar| declarations, also a second one for the
+same model (with another engine, or after changing |maxiter|).
+Afterwards |\<name>| holds the final value.
 
 \textbf{What a step contains.}  Every round first \emph{records} the
 current value of every variable, then checks the stop condition, and
@@ -1595,8 +1612,10 @@ Signature: |\switchmodelprefix{<name>}|.
 
 \DescribeMacro{\NumodelForEachVar}
 Iterates a token list over every registered variable across every
-known prefix.  Signature: |\NumodelForEachVar{<code with #1>}|;
-inside the body, |#1| is the full prefixed name (e.g.\ |ballY|).
+known prefix, the current model included.  Signature:
+|\NumodelForEachVar{<code with ##1>}|; inside the body, |##1| (with
+two hash signs, also in the document) is the full prefixed name
+(e.g.\ |ballY|).
 Used by external tools (e.g.\ a worksheet system) that need to
 expand every model accessor.
 

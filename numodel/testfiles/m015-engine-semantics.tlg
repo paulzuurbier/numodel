@@ -1,0 +1,32 @@
+This is a generated file for the l3build validation system.
+Don't change this file in any respect.
+=== start value with a negative variable under a power ===
+E = 18
+=== engine=fpeval ===
+steps 3, F -18, w 3, h 18
+=== engine=lua, same model: starts from the start values ===
+steps 3, F -18, w 3, h 18
+=== engine=compare: no warning ===
+Package numodel Info: engine=compare: Lua and \fp_eval:n agree for model 'q'.
+steps 3, t 2
+=== \textmodel: ceil, round, !=, ! ===
+c\,=\,-\text {INT}(-(a+ b))
+c\,=\,-\text {INT}(-a\cdot   b)
+c\,=\,\text {ROUND}((a+ \num [round-mode=none,exponent-mode=input]{0.123})\cdot  10^{2})/10^{2}
+c\,=\,\text {ROUND}(a\cdot   b\cdot  10^{2})/10^{2}
+\protect \protect \unhbox \voidb@x \hbox {IF }a\neq   b\protect \protect \unhbox \voidb@x \hbox { THEN }c\,=\,1\protect \protect \unhbox \voidb@x \hbox { ELSE }c\,=\,0\protect \protect \unhbox \voidb@x \hbox { ENDIF}
+\protect \protect \unhbox \voidb@x \hbox {IF }\text {NOT }(a< b)\protect \protect \unhbox \voidb@x \hbox { THEN}\protect \protect \unhbox \voidb@x \hbox { STOP }\protect \protect \unhbox \voidb@x \hbox {ENDIF}
+=== \NumodelForEachVar: every model, the current one too ===
+qT
+qDt
+qM
+qV
+qK
+qE
+qF
+qW
+qH
+dA
+dB
+dC
+(m015-engine-semantics.aux)

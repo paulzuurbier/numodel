@@ -25,7 +25,7 @@
 %    \begin{macrocode}
 %<*package>
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{numodel}[2026/11/05 v0.13.0
+\ProvidesPackage{numodel}[2026/11/12 v0.13.1
   Numerical physics models with Euler integration and Forrester diagrams]
 
 \RequirePackage{expl3}
@@ -886,10 +886,15 @@ end
   }
 
 % Iterate over *all* variables from *all* prefixes.
-% #1 = code that uses ##1 = full variable name (prefix + short).
+% #1 = code that uses ##1 = full variable name (prefix + short); in the
+% document, too, the name is written ##1 (a single #1 is the prefix).
 % Public registration API for external tools such as worksheet.tex.
 \NewDocumentCommand{\NumodelForEachVar}{ +m }
   {
+    % The current model's variables are in the live state; store them
+    % first, or they would be skipped.
+    \tl_if_empty:NF \g_numodel_current_prefix_tl
+      { \exp_args:NV \__numodel_save_state:n \g_numodel_current_prefix_tl }
     \seq_map_inline:Nn \g_numodel_prefixes_seq
       {
         \seq_map_inline:cn { g__numodel_ ##1 _vars_seq } {#1}
@@ -1144,6 +1149,20 @@ end
       }
   }
 
+% \fp_eval:n sees a variable as the digits it expands to, so a
+% negative value next to a power or another factor would be read
+% wrongly: with v = -3, \modV^2 is -3^2 = -9 and 2\modV is 2-3.
+% \__numodel_fp_wrap:N puts every model variable in the token list in
+% parentheses, (\modV), which makes it one operand, as it is for the
+% Lua engine.
+\tl_new:N \l__numodel_startexpr_tl
+\tl_new:N \l__numodel_startval_tl
+\cs_new_protected:Npn \__numodel_fp_wrap:N #1
+  {
+    \seq_map_inline:Nn \g_mvar_names_seq
+      { \regex_replace_all:nnN { \c{##1} } { ( \0 ) } #1 }
+  }
+
 \makeatletter
 % Executes one \mvar declaration in the current model.  The public
 % \mvar (further below) logs the declaration first; see "Declaration
@@ -1244,12 +1263,25 @@ end
         \cs_if_exist:cT { \l__numodel_fullname_tl }
           { \msg_warning:nne { numodel } { redef } { \l__numodel_fullname_tl } }
       }
+    % The start value may refer to other variables (0.5*\modM*\modV^2).
+    % They are put in parentheses first, so that a negative value keeps
+    % its sign under a power (see \__numodel_fp_wrap:N), and the value
+    % is computed once.
+    \tl_set:Nn \l__numodel_startexpr_tl {#3}
+    \regex_match:nnT { \c{.*} } {#3}
+      { \__numodel_fp_wrap:N \l__numodel_startexpr_tl }
     \tl_if_blank:nTF {#3}
-      { \cs_gset:cpe { \l__numodel_fullname_tl } { \fp_eval:n { 0 } } }
+      { \tl_set:Nn \l__numodel_startval_tl { 0 } }
       {
-        \cs_gset:cpe { \l__numodel_fullname_tl } { \fp_eval:n {#3} }
+        \tl_set:Ne \l__numodel_startval_tl
+          { \fp_eval:n { \l__numodel_startexpr_tl } }
         \seq_gput_right:NV \g_mvar_start_seq \l__numodel_fullname_tl
       }
+    \cs_gset:cpe { \l__numodel_fullname_tl } { \l__numodel_startval_tl }
+    % Kept apart from \<name>, which \computemodel overwrites: every
+    % \computemodel starts from this value.
+    \cs_gset:cpe { __numodel_start_ \l__numodel_fullname_tl : }
+      { \l__numodel_startval_tl }
     \cs_gset:cpn { \l__numodel_fullname_tl text }   {#2}
     \cs_gset:cpn { \l__numodel_fullname_tl unit }   { \unit{#4} }
     \cs_gset:cpn { \l__numodel_fullname_tl unitraw } {#4}
@@ -1281,7 +1313,7 @@ end
         text  = "\luaescapestring{\l__numodel_scratch_tl}",
         gridx = \tl_use:N \l__numodel_gridx_tl,
         gridy = \tl_use:N \l__numodel_gridy_tl,
-        value = "\tl_if_blank:nF {#3} { \fp_eval:n {#3} }",
+        value = "\tl_if_blank:nF {#3} { \l__numodel_startval_tl }",
         value_expr = "\luaescapestring{\detokenize{#3}}",
         unit  = "\luaescapestring{\detokenize{#4}}",
         sigfigs = "\luaescapestring{\detokenize{#5}}",
@@ -1302,13 +1334,17 @@ end
         \use:e
           {
             \exp_not:N \NumodelDefNumCs { \l__numodel_fullname_tl }
-              { \exp_not:V \l__numodel_startlit_tl } { \fp_eval:n {#3} } {#5}
+              { \exp_not:V \l__numodel_startlit_tl } { \l__numodel_startval_tl } {#5}
               { \exp_not:V \l__numodel_mvar_startfmt_tl }
             \exp_not:N \NumodelDefQtyCs { \l__numodel_fullname_tl }
-              { \exp_not:V \l__numodel_startlit_tl } { \fp_eval:n {#3} } {#5}
+              { \exp_not:V \l__numodel_startlit_tl } { \l__numodel_startval_tl } {#5}
               { \exp_not:V \l__numodel_mvar_startfmt_tl } { \exp_not:n {#4} }
           }
-        \exp_args:NV \NumodelDefPreCs \l__numodel_fullname_tl {\fp_eval:n {#3}} {#5} {#4}
+        \use:e
+          {
+            \exp_not:N \NumodelDefPreCs { \l__numodel_fullname_tl }
+              { \l__numodel_startval_tl } { \exp_not:n {#5} } { \exp_not:n {#4} }
+          }
       }
   }
 
@@ -1417,8 +1453,17 @@ end
     % (Coach's Round has one argument).  First of all, while the
     % arguments are still plain (no \num with commas); arguments
     % without parentheses only.
-    \regex_replace_all:nnN { round \( ([^(),]*) , \s* ([^(),]*) \) }
+    % ceil(x) -> -floor(-x) (the l3fp identity; floor becomes INT
+    % further down), likewise while the argument is plain.  A sum or
+    % difference is negated as a whole: -floor(-(a+b)).
+    \regex_replace_all:nnN { ceil \( ([^()+\-]*) \) } { -floor(-\1) } #1
+    \regex_replace_all:nnN { ceil \( ([^()]*) \) } { -floor(-(\1)) } #1
+    % A sum or difference as first argument keeps its parentheses:
+    % round(a+b, 2) -> round((a+b)*10^2)/10^2.
+    \regex_replace_all:nnN { round \( ([^(),+\-]*) , \s* ([^(),]*) \) }
       { round(\1*10\^\cB\{\2\cE\})/10\^\cB\{\2\cE\} } #1
+    \regex_replace_all:nnN { round \( ([^(),]*) , \s* ([^(),]*) \) }
+      { round((\1)*10\^\cB\{\2\cE\})/10\^\cB\{\2\cE\} } #1
     % Multi-character numeric superscripts.  \fp_eval:n accepts
     % '^1.2' (and '^12', '^-3', ...), but TeX math mode binds only
     % the next single token to ^, so 'T^1.2' would typeset as
@@ -1449,7 +1494,7 @@ end
         \__numodel_debug:n{VTD~iter:~##1}
         \cs_if_exist:cT { ##1 text }
           {
-            \tl_set:Ne \l_tmpa_tl { \use:c { ##1 text } }
+            \tl_set:Ne \l_tmpa_tl { \exp_not:v { ##1 text } }
             \__numodel_debug:n{VTD~replace~\c{##1}~with~\l_tmpa_tl}
             \regex_replace_all:nnN { \c{##1} } { \u{l_tmpa_tl} } #1
           }
@@ -1564,12 +1609,9 @@ end
       { \c{sfrac}\cB\{1\cE\}\cB\{\c{text}\cB\{ \u{g__numodel_kw_sin_tl}\cE\}(\u{l__numodel_degfac_tl}\1)\cE\} } #1
     \regex_replace_all:nnN { secd \( ([^()]*) \) }
       { \c{sfrac}\cB\{1\cE\}\cB\{\c{text}\cB\{ \u{g__numodel_kw_cos_tl}\cE\}(\u{l__numodel_degfac_tl}\1)\cE\} } #1
-    % Floor and ceiling.  ceil(x) is rendered as -INT(-x) (the l3fp
-    % identity), reusing the floor keyword; argument captured.
+    % Floor.  (ceil(x) has become -floor(-x) at the top.)
     \regex_replace_all:nnN { floor \( }
       { \c{text}\cB\{ \u{g__numodel_kw_floor_tl}\cE\}( } #1
-    \regex_replace_all:nnN { ceil \( ([^()]*) \) }
-      { -\c{text}\cB\{ \u{g__numodel_kw_floor_tl}\cE\}(-\1) } #1
     % trunc(x) -> SIGN(x)*INT(ABS(x)), logb(x) -> INT(LOG10(ABS(x))):
     % as the Coach export writes them; argument captured.
     \regex_replace_all:nnN { trunc \( ([^()]*) \) }
@@ -1589,7 +1631,10 @@ end
       { \c{text}\cB\{ \u{g__numodel_kw_min_tl}\cE\}( } #1
     \regex_replace_all:nnN { max \( }
       { \c{text}\cB\{ \u{g__numodel_kw_max_tl}\cE\}( } #1
-    % Logical operators (syllabus notation)
+    % Logical operators (syllabus notation).  != before !.
+    \regex_replace_all:nnN { \!\= } { \c{neq} \x{20} } #1
+    \regex_replace_all:nnN { \! }
+      { \c{text}\cB\{\u{g__numodel_kw_not_tl}\cE\} } #1
     \regex_replace_all:nnN { \&\& }
       { \c{text}\cB\{\u{g__numodel_kw_and_tl}\cE\} } #1
     \regex_replace_all:nnN { \|\| }
@@ -1618,7 +1663,7 @@ end
       {
         \cs_if_exist:cT { ##1 text }
           {
-            \tl_set:Ne \l_tmpa_tl { \use:c { ##1 text } }
+            \tl_set:Ne \l_tmpa_tl { \exp_not:v { ##1 text } }
             \regex_replace_all:nnN { \c{##1} }
               { \c{ensuremath}\cB\{ \u{l_tmpa_tl} \cE\} } #1
           }
@@ -1742,7 +1787,7 @@ end
       { { \l__numodel_fullname_tl } { \exp_not:n {#3} } }
     % Left-hand side: aliasleft or default display name
     \tl_if_blank:VTF \l__numodel_aliasleft_tl
-      { \tl_set:Ne \l__numodel_lhs_tl { \use:c { \l__numodel_fullname_tl text } } }
+      { \tl_set:Ne \l__numodel_lhs_tl { \exp_not:v { \l__numodel_fullname_tl text } } }
       { \tl_set_eq:NN \l__numodel_lhs_tl \l__numodel_aliasleft_tl }
     % Generate display
     \tl_if_blank:VTF \l__numodel_alias_tl
@@ -2957,7 +3002,8 @@ end
 %   4. Repeat until stop or safety limit (default 20000 iterations)
 %
 % Requires: at least one \mstop and at least one \mrule.
-% Performance: ~440 steps in ~4s, ~20000 steps in ~60s.
+% Performance of the \fp_eval loop: ~440 steps in ~4s, ~20000 steps in
+% ~60s; the Lua engine (the default) is some hundreds of times faster.
 
 \cs_new_protected:Npn \__numodel_exec_rule:nn #1 #2
   {
@@ -3006,8 +3052,36 @@ end
 }
 
 % The \fp_eval loop (engine=fpeval, and the reference of compare).
+% The rules and the stop condition are prepared once, with every model
+% variable in parentheses (\__numodel_fp_wrap:N).
+\seq_new:N \l__numodel_fp_rules_seq
+\tl_new:N  \l__numodel_fp_stop_tl
+\tl_new:N  \l__numodel_fp_expr_tl
+\cs_new_protected:Npn \__numodel_fp_prepare:nn #1#2
+  {
+    \tl_set:Nn \l__numodel_fp_expr_tl {#2}
+    \__numodel_fp_wrap:N \l__numodel_fp_expr_tl
+    \seq_put_right:Ne \l__numodel_fp_rules_seq
+      { {#1} { \exp_not:V \l__numodel_fp_expr_tl } }
+  }
+% Every \computemodel starts from the start values, also a second one
+% for the same model (another engine, a changed maxiter).
+\cs_new_protected:Npn \__numodel_reset_values:
+  {
+    \seq_map_inline:Nn \g_mvar_names_seq
+      {
+        \cs_if_exist:cT { __numodel_start_ ##1 : }
+          { \cs_gset_eq:cc {##1} { __numodel_start_ ##1 : } }
+      }
+  }
 \cs_new_protected:Npn \__numodel_compute_fpeval:
   {
+    \__numodel_reset_values:
+    \seq_clear:N \l__numodel_fp_rules_seq
+    \seq_map_inline:Nn \g_mrule_calc_seq
+      { \__numodel_fp_prepare:nn ##1 }
+    \tl_set_eq:NN \l__numodel_fp_stop_tl \g_numodel_stop_expr_tl
+    \__numodel_fp_wrap:N \l__numodel_fp_stop_tl
     \int_gzero:N \g_numodel_steps_int
     % Initialise Lua storage for this prefix
     \directlua{ numodel.init("\g_numodel_current_prefix_tl") }
@@ -3018,11 +3092,11 @@ end
         \__numodel_lua_record_all:
         \int_gincr:N \g_numodel_steps_int
         \int_compare:nNnT
-          { \fp_eval:n { \g_numodel_stop_expr_tl } } = { 1 }
+          { \fp_eval:n { \l__numodel_fp_stop_tl } } = { 1 }
           { \bool_gset_true:N \g_tmpa_bool }
         \bool_if:NF \g_tmpa_bool
           {
-            \seq_map_inline:Nn \g_mrule_calc_seq
+            \seq_map_inline:Nn \l__numodel_fp_rules_seq
               { \__numodel_exec_rule:nn ##1 }
           }
         \int_compare:nNnT
@@ -3041,6 +3115,7 @@ end
 % \l__numodel_engine_status_tl to "ok" or the reason it cannot be used.
 \cs_new_protected:Npn \__numodel_engine_run:n #1
   {
+    \__numodel_reset_values:
     \seq_map_inline:Nn \g_mvar_names_seq
       {
         \directlua{ numodel.engine_set_init("##1",
@@ -3500,7 +3575,7 @@ end
       }
     \bool_if:NT \l_tmpa_bool
       {
-        \tl_set:Ne \l__numodel_tmp_tl { \use:c { #1 text } }
+        \tl_set:Ne \l__numodel_tmp_tl { \exp_not:v { #1 text } }
         % With forrester|edu, valve vars get a dual emission:
         % the natural aux/const node + a phantom valve next to the stock.
         \bool_set_false:N \l_tmpb_bool   % is this a valve var?
@@ -3590,7 +3665,7 @@ end
       {
         \prop_get:NnNF \l__numodel_vpos_y_prop {#1} \l__numodel_scratch_y_tl
           { \tl_set:Nn \l__numodel_scratch_y_tl { 0 } }
-        \tl_set:Ne \l__numodel_phantom_label_tl { \use:c { #1 text } }
+        \tl_set:Ne \l__numodel_phantom_label_tl { \exp_not:v { #1 text } }
         % --- 3. Coordinate at the phantom valve position ---
         \__numodel_emit_valve_coord:nnn { #1 __vc }
           { \tl_use:N \l__numodel_phantom_x_tl }
@@ -3846,7 +3921,7 @@ end
             \exp_not:N \flowbetweenarrow {#2} {#1 __svc} {#1}
           }
         % Defer the visible valve node (white fill overlays arrow)
-        \tl_set:Ne \l__numodel_tmp_tl { \use:c { #2 text } }
+        \tl_set:Ne \l__numodel_tmp_tl { \exp_not:v { #2 text } }
         \__numodel_defer_valve:nnnn { #1 __sv }
           { \tl_use:N \l__numodel_scratch_tl }
           { \tl_use:N \l__numodel_scratch_y_tl }
@@ -4257,9 +4332,9 @@ end
         \int_compare:nNnF { \l__numodel_yidx_int } = { 1 }
           { \tl_put_right:Nn \l__numodel_yqty_tl { ,~ } }
         \tl_put_right:Ne \l__numodel_yqty_tl
-          { \use:c { \l__numodel_eff_prefix_tl ##1 text } }
+          { \exp_not:v { \l__numodel_eff_prefix_tl ##1 text } }
       }
-    \edef\ylabelqty{\tl_use:N \l__numodel_yqty_tl}
+    \tl_set_eq:NN \ylabelqty \l__numodel_yqty_tl
     \edef\ylabelunit{\exp_not:V \l__numodel_yunit_first_tl}
     \bool_if:NTF \l__numodel_cmd_float_bool
       { \begin{figure}[H] \centering }
@@ -4664,7 +4739,7 @@ end
 %
 %    \begin{macrocode}
 %<*EN>
-\ProvidesExplFile{numodel-EN.def}{2026/11/05}{0.13.0}
+\ProvidesExplFile{numodel-EN.def}{2026/11/12}{0.13.1}
   {numodel~keyword~table~--~English~(XMILE)}
 \cs_new:Npn \__numodel_kw_EN_if:           { IF~ }
 \cs_new:Npn \__numodel_kw_EN_then:         { ~THEN~ }
@@ -4709,7 +4784,7 @@ end
 %
 %    \begin{macrocode}
 %<*NL>
-\ProvidesExplFile{numodel-NL.def}{2026/11/05}{0.13.0}
+\ProvidesExplFile{numodel-NL.def}{2026/11/12}{0.13.1}
   {numodel~keyword~table~--~Dutch~(CoachTaal)}
 \cs_new:Npn \__numodel_kw_NL_if:           { Als~ }
 \cs_new:Npn \__numodel_kw_NL_then:         { ~Dan~ }
@@ -4762,7 +4837,7 @@ end
 %
 %    \begin{macrocode}
 %<*FPEVAL>
-\ProvidesExplFile{numodel-FPEVAL.def}{2026/11/05}{0.13.0}
+\ProvidesExplFile{numodel-FPEVAL.def}{2026/11/12}{0.13.1}
   {numodel~keyword~table~--~l3fp~(fpeval)~syntax}
 \cs_new:Npn \__numodel_kw_FPEVAL_if:           { }
 \cs_new:Npn \__numodel_kw_FPEVAL_then:         { ~?~ }

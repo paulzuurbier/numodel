@@ -307,8 +307,14 @@ The package defines three PGFPlots styles applied by |\drawplot|:
 |numodel/grid|, |numodel/ticks|, |numodel/axis|.  These can be
 overridden wholesale through |\pgfplotsset{numodel/axis/.style={...}}|
 from the calling preamble, giving projects a single choke point for
-house-style customisation.  One override per style, on the same
-plot:
+house-style customisation.  A fourth style, |numodel/auto|, is not
+meant to be set by hand: |\calcplotdims| empties it and fills it at
+every call with what it works out for the plot at hand (an axis
+through the middle, the label positions, the power of ten of the tick
+labels), so that nothing carries over from one plot to the next.
+|\drawplot| applies it after |numodel/axis|; an |axis| environment of
+your own after a bare |\calcplotdims| should list both.  One override
+per style, on the same plot:
 
 \begin{plotexample}
 \captionsetup{type=figure}%
