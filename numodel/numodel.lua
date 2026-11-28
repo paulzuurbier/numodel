@@ -1,6 +1,6 @@
 -- ====================================================================
 -- numodel.lua --- Lua data store for the numodel package (per-prefix)
--- numodel.lua  v0.13.1  2026/11/12
+-- numodel.lua  v0.14.0  2026/11/28
 -- ====================================================================
 --
 -- Copyright (C) 2026 Paul Zuurbier <mail@paulzuurbier.nl>
@@ -35,11 +35,43 @@ local M = {}
 numodel = M
 M.models = {}  -- prefix -> {varlist, steps, nsteps}
 -- Package settings that exporters need (mirrored from \numodelsetup).
-M.settings = { maxiter = 20000, blanks = "open", angles = "radians" }
+M.settings = { maxiter = 20000, blanks = "open", angles = "radians",
+    engine = "lua" }
 
 function M.set_setting(name, value)
     M.settings[name] = value
 end
+
+-- Settings of one model (\newmodelprefix[angles=..., engine=...,
+-- maxiter=...]{p}), which win over the document setting.  Kept apart
+-- from M.models, which a rebuild of the model clears.
+M.model_settings = {}
+function M.set_model_setting(p, name, value)
+    M.model_settings[p] = M.model_settings[p] or {}
+    if name == "maxiter" then value = tonumber(value) end
+    M.model_settings[p][name] = value
+end
+function M.model_setting(p, name)
+    local s = M.model_settings[p]
+    if s and s[name] ~= nil then return s[name] end
+    return M.settings[name]
+end
+function M.copy_model_settings(from, to)
+    for k, v in pairs(M.model_settings[from] or {}) do
+        M.set_model_setting(to, k, v)
+    end
+end
+-- The engine and maxiter of the last \computemodel of a model.
+M.computed_with = {}
+function M.set_computed_with(p, engine, maxiter)
+    M.computed_with[p] = { engine = engine, maxiter = tonumber(maxiter) }
+end
+
+-- Instruction text per model (modelinstruction), detokenized as typed.
+-- Not copied by \copymodel.
+M.instructions = {}
+function M.set_instruction(p, src) M.instructions[p] = src end
+function M.get_instruction(p) return M.instructions[p] end
 
 local function ensure(p)
     if not M.models[p] then
@@ -1134,8 +1166,33 @@ end
 -- --- populate_occupied + auto_layout ---------------------------------
 -- Mirrors \__numodel_populate_occupied: + \__numodel_auto_layout: 1:1.
 
+-- The grid cells a position takes, per axis.  A fixed position need
+-- not be a whole number: 1.0 up to 1.25 takes cell 1, from 1.25 up to
+-- 1.75 cells 1 and 2, from 1.75 cell 2.  An element drawn there then
+-- keeps at least three quarters of a column from automatic elements.
+function M.grid_cells(v)
+    local lo = math.floor(v)
+    local f = v - lo
+    if f < 0.25 then return { lo } end
+    if f > 0.75 then return { lo + 1 } end
+    return { lo, lo + 1 }
+end
+
+local function cell_key(x, y) return string.format("%d,%d", x, y) end
+
 local function occupy(m, gx, gy, name)
-    m.occupied[string.format("%d,%d", gx, gy)] = name
+    for _, x in ipairs(M.grid_cells(gx)) do
+        for _, y in ipairs(M.grid_cells(gy)) do
+            m.occupied[cell_key(x, y)] = name
+        end
+    end
+end
+
+-- A number for TeX: a whole number without decimals, else as short as
+-- it is exact enough.
+local function tex_coord(v)
+    if v == math.floor(v) then return string.format("%d", v) end
+    return string.format("%.6g", v)
 end
 
 local function set_layout(m, name, gx, gy, role)
@@ -1183,6 +1240,11 @@ function M.populate_occupied(p)
             gy = natural_row[meta.type] or gy
         end
         m.layout[name] = { gridx = meta.gridx_init, gridy = gy }
+        -- A fixed variable has the role of its type, as an automatic
+        -- one gets when it is placed (a valve role follows at the end).
+        if meta.gridx_init ~= -1 and natural_row[meta.type] then
+            m.layout[name].role = meta.type
+        end
     end
     -- Register every non-system var whose user gridx is set.
     for name, meta in var_iter(m) do
@@ -1309,9 +1371,11 @@ function M.auto_layout(p, diagram_style, max_gridx)
     -- below don't claim those cells.  Step 4 (manual stocks) overwrites
     -- the placeholder with the real valve marker.
     local function reserve(gx, gy, marker)
-        local key = string.format("%d,%d", gx, gy)
-        if not m.occupied[key] then
-            occupy(m, gx, gy, marker)
+        for _, x in ipairs(M.grid_cells(gx)) do
+            for _, y in ipairs(M.grid_cells(gy)) do
+                local key = cell_key(x, y)
+                if not m.occupied[key] then m.occupied[key] = marker end
+            end
         end
     end
     for name, meta in var_iter(m) do
@@ -1507,10 +1571,8 @@ function M.auto_layout(p, diagram_style, max_gridx)
     -- above.  The pipe runs between the inner top corners of the outer
     -- stocks, so it also claims the other cells between them; the cells
     -- above those two stocks stay free.
-    local function place_return(fv, chain)
-        local lo = m.layout[chain[1]].gridx
-        local hi = m.layout[chain[#chain]].gridx
-        local mid, row = (lo + hi) // 2, 1
+    local function place_return(fv, lo, hi, y)
+        local mid, row = (lo + hi) // 2, y + 1
         if valve_unplaced(m, keep_natural, fv) then
             set_valve_pos(m, keep_natural, fv, mid, row)
         end
@@ -1564,7 +1626,10 @@ function M.auto_layout(p, diagram_style, max_gridx)
                     place_stock(s)
                     placed_stocks[s] = true
                 end
-                if closing then place_return(closing, chain) end
+                if closing then
+                    place_return(closing, m.layout[chain[1]].gridx,
+                        m.layout[chain[#chain]].gridx, 0)
+                end
                 local sn  = chain[#chain]
                 local ofv = F.outflow[sn]
                 -- Only the chain that actually placed the outflow valve
@@ -1665,7 +1730,30 @@ function M.auto_layout(p, diagram_style, max_gridx)
         end
     end
 
-    -- 4. Valves for stocks with manual gridx.
+    -- 3b. A between-flow from a stock back to a stock on its left, on
+    -- the same row, is a return flow too, when the stocks are fixed (as
+    -- an export with positions=fixed writes them): its valve goes on the
+    -- row above, as for a closed chain.
+    for name, meta in var_iter(m) do
+        local fv = meta.type == "stock" and F.outflow[name]
+        local tgt = fv and F.between_valve[fv] == name
+                    and F.between_target[fv]
+        if tgt and not F.return_flow[fv] then
+            local Ls, Lt = m.layout[name], m.layout[tgt]
+            local placed = function(L)
+                return L and L.gridx and L.gridx ~= -1
+            end
+            if placed(Ls) and placed(Lt) and Ls.gridy == Lt.gridy
+               and Ls.gridx > Lt.gridx then
+                F.return_flow[fv] = true
+                place_return(fv, Lt.gridx, Ls.gridx, Ls.gridy)
+            end
+        end
+    end
+
+    -- 4. Valves for stocks with manual gridx, on the same terms as for
+    -- automatic stocks: a shared valve goes with its primary stock, and
+    -- an unnamed outflow valve after a named one.
     for name, meta in var_iter(m) do
         if meta.type == "stock" and meta.gridx_init ~= -1 then
             local stock_gx = m.layout[name].gridx
@@ -1680,22 +1768,34 @@ function M.auto_layout(p, diagram_style, max_gridx)
                 m.layout[name] = L
             else
                 local ifv = F.inflow[name]
-                if ifv and valve_unplaced(m, keep_natural, ifv) then
+                if ifv and not F.return_flow[ifv]
+                   and valve_unplaced(m, keep_natural, ifv)
+                   and (F.valve_for[ifv] == name
+                        or F.between_target[ifv] == name
+                        or (F.valve_for[ifv] == nil
+                            and F.between_target[ifv] == nil)) then
                     set_valve_pos(m, keep_natural, ifv,
                                   stock_gx - 1, stock_gy)
                 end
             end
+            local ofv = F.outflow[name]
+            local next_x = stock_gx + 1
+            if ofv and not F.return_flow[ofv]
+               and (F.outvalve_for[ofv] == name
+                    or F.between_valve[ofv] == name
+                    or (F.outvalve_for[ofv] == nil
+                        and F.between_valve[ofv] == nil)) then
+                if valve_unplaced(m, keep_natural, ofv) then
+                    set_valve_pos(m, keep_natural, ofv, next_x, stock_gy)
+                end
+                next_x = next_x + 1
+            end
             if F.stock_phantom_outvalve[name] then
-                occupy(m, stock_gx + 1, stock_gy, name .. "__so")
+                occupy(m, next_x, stock_gy, name .. "__so")
                 local L = m.layout[name] or {}
-                L.so_gridx = stock_gx + 1
+                L.so_gridx = next_x
                 L.so_gridy = stock_gy
                 m.layout[name] = L
-            end
-            local ofv = F.outflow[name]
-            if ofv and valve_unplaced(m, keep_natural, ofv) then
-                set_valve_pos(m, keep_natural, ofv,
-                              stock_gx + 1, stock_gy)
             end
         end
     end
@@ -1709,7 +1809,8 @@ function M.auto_layout(p, diagram_style, max_gridx)
         see(L.vpos_x); see(L.sv_gridx); see(L.so_gridx); see(L.rv_lo)
     end
     if left < 0 then
-        local dx = -left
+        -- whole columns, so that the automatic cells stay whole
+        local dx = math.ceil(-left)
         for _, L in pairs(m.layout) do
             if L.gridx and (L.placed or L.gridx ~= -1) then
                 L.gridx = L.gridx + dx
@@ -2056,7 +2157,10 @@ function M.get_model(p)
     local m = M.models[p]
     if not m then return nil end
     local out = { prefix = p, vars = {}, program = {}, stop = m.stop,
-        maxiter = M.settings.maxiter }
+        maxiter = M.model_setting(p, "maxiter"),
+        angles  = M.model_setting(p, "angles"),
+        engine  = M.model_setting(p, "engine"),
+        instruction = M.instructions[p] }
     local seen = {}
     for name, meta in var_iter(m) do
         -- \mvar on an existing name registers it a second time; the
@@ -2135,8 +2239,250 @@ function M.dump_model(p)
     end
     out[#out+1] = "stop=" .. tostring(g.stop)
     out[#out+1] = "maxiter=" .. tostring(g.maxiter)
+    out[#out+1] = "angles=" .. tostring(g.angles)
+    out[#out+1] = "engine=" .. tostring(g.engine)
     out[#out+1] = ""
     return table.concat(out, "\n")
+end
+
+-- ====================================================================
+-- Model file export (\exportmodel)
+-- ====================================================================
+-- One model as a file of numodel commands, the format of the section
+-- "Model files" in the manual.  The TeX side walks the declaration log
+-- of the model (the model as it is after \copymodel, replace, before=
+-- and \mremoverule) and hands every declaration over, detokenized;
+-- this side formats and writes the file.  Deterministic: the same
+-- model gives the same bytes.
+
+M.export_format_version = 1
+
+-- detokenize writes a space after every control word.  Before an
+-- operator that is the space one types (\ballV + \ballA * \ballDt comes
+-- back as typed); before another control sequence, a brace, bracket or
+-- parenthesis, ^, _ or a comma it is dropped (\m\per\s, \text{?},
+-- (\ballDt)), and at the end.  Idempotent: reading the result back and
+-- detokenizing it gives the same string.
+local tidy_drop = { ["\\"] = true, ["{"] = true, ["}"] = true,
+    ["["] = true, ["]"] = true, ["("] = true, [")"] = true, ["^"] = true,
+    ["_"] = true, [","] = true, [""] = true }
+function M.export_tidy(s)
+    s = s or ""
+    local out, i, n = {}, 1, #s
+    while i <= n do
+        local c = s:sub(i, i)
+        if c == "\\" and s:sub(i + 1, i + 1):match("%a") then
+            local j = i + 1
+            while j <= n and s:sub(j, j):match("%a") do j = j + 1 end
+            out[#out + 1] = s:sub(i, j - 1)
+            if s:sub(j, j) == " " and tidy_drop[s:sub(j + 1, j + 1)] then
+                j = j + 1
+            end
+            i = j
+        else
+            out[#out + 1] = c
+            i = i + 1
+        end
+    end
+    return (table.concat(out):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local X = nil      -- the export being collected
+
+function M.export_begin(p)
+    X = { p = p, vars = {}, program = {}, warnings = {}, units = {},
+          units_seen = {} }
+end
+
+local function export_warn(msg)
+    X.warnings[#X.warnings + 1] = msg
+end
+
+-- A unit of the document's own (\DeclareSIUnit) used by the model: a
+-- line \mprovideunit{\name}{symbol}, in the order of first use.
+function M.export_unit(name)
+    if X.units_seen[name] then return end
+    X.units_seen[name] = true
+    local sym, simple = M.unit_symbol(name)
+    if not sym then
+        export_warn("the unit \\" .. name .. " has no symbol numodel can read;"
+            .. " it is not written")
+        return
+    end
+    if not simple then
+        export_warn("the unit \\" .. name .. " is a compound unit; written"
+            .. " as the symbol " .. sym)
+    end
+    X.units[#X.units + 1] = { name = name, sym = sym }
+end
+
+-- An expression as the model computes with it: as typed, unless it uses
+-- TeX macros that are no variable of this model (a \edef value,
+-- \fpeval{...}); then their values, from the expanded form, with a
+-- warning naming the macros.
+local function export_expr(raw, expanded, what)
+    local m = M.models[X.p] or { varlist = {} }
+    local vars = {}
+    for _, n in ipairs(m.varlist) do vars[n] = true end
+    local other, seen = {}, {}
+    for cs in raw:gmatch("\\(%a+)") do
+        if not vars[cs] and not seen[cs] then
+            seen[cs] = true
+            other[#other + 1] = "\\" .. cs
+        end
+    end
+    if #other == 0 then return M.export_tidy(raw) end
+    export_warn(what .. " uses " .. table.concat(other, ", ")
+        .. ", not a variable of the model; written as its value")
+    return M.export_tidy(expanded)
+end
+
+-- k: a table of the parsed keys (strings; "" = not given).
+function M.export_mvar(name, k, text, start_raw, start_exp, unit, sig, typ)
+    X.vars[#X.vars + 1] = {
+        name = name, k = k, text = M.export_tidy(text),
+        start = export_expr(start_raw, start_exp,
+            "the start value of " .. name),
+        unit = M.export_tidy(unit), sig = M.export_tidy(sig),
+        type = M.export_tidy(typ),
+    }
+end
+
+function M.export_rule(target, star, k, expr_raw, expr_exp)
+    X.program[#X.program + 1] = { kind = "rule", target = target,
+        star = star, k = k,
+        expr = export_expr(expr_raw, expr_exp, "the rule for " .. target) }
+end
+
+function M.export_text(k, text)
+    X.program[#X.program + 1] = { kind = "text", text = M.export_tidy(text) }
+end
+
+function M.export_stop(star, k, expr_raw, expr_exp)
+    X.program[#X.program + 1] = { kind = "stop", star = star, k = k,
+        expr = export_expr(expr_raw, expr_exp, "the stop condition") }
+end
+
+-- Options in a fixed order; only those that differ from the default.
+local function keylist(k, order)
+    local out = {}
+    for _, key in ipairs(order) do
+        local v = k[key]
+        if key == "blank" then
+            if v == "true" then out[#out + 1] = "blank" end
+        elseif v and v ~= "" then
+            local tv = M.export_tidy(v)
+            if key == "gridx" or key == "gridy" or key == "start-format"
+               or key == "flowarrow-cloud-tip" then
+                out[#out + 1] = key .. "=" .. tv
+            else
+                out[#out + 1] = key .. "={" .. tv .. "}"
+            end
+        end
+    end
+    if #out == 0 then return "" end
+    return "[" .. table.concat(out, ", ") .. "]"
+end
+
+-- Write the collected model to path.  positions = "auto" | "fixed";
+-- style and gridmaxx: the diagram the document draws, for "fixed".
+-- Returns the warnings.
+function M.export_write(path, version, positions, style, gridmaxx)
+    local p = X.p
+    if positions == "fixed" then
+        M.compute_layout(p, style, gridmaxx)
+        local m = M.models[p]
+        for _, v in ipairs(X.vars) do
+            local L = m.layout and m.layout[p .. v.name]
+            local meta = m.meta[p .. v.name]
+            if L and meta and meta.type ~= "system" and L.gridx
+               and (L.placed or L.gridx ~= -1) then
+                v.k.gridx = tex_coord(L.gridx)
+                v.k.gridy = tex_coord(L.gridy)
+            end
+        end
+    end
+    local cw = M.computed_with[p] or {}
+    local L = {}
+    L[#L + 1] = string.format("%% numodel-model %d (numodel v%s)",
+        M.export_format_version, version)
+    L[#L + 1] = string.format(
+        "\\newmodelprefix[angles=%s, engine=%s, maxiter=%d]{%s}",
+        M.model_setting(p, "angles"),
+        cw.engine or M.model_setting(p, "engine"),
+        cw.maxiter or M.model_setting(p, "maxiter"), p)
+    for _, u in ipairs(X.units) do
+        L[#L + 1] = "\\mprovideunit{\\" .. u.name .. "}{" .. u.sym .. "}"
+    end
+    local vorder = { "gridx", "gridy", "alias", "aliasleft", "aliasright",
+        "flowarrow-cloud-tip", "start-format", "blank" }
+    for _, v in ipairs(X.vars) do
+        L[#L + 1] = string.format("\\mvar%s{%s}{%s}{%s}{%s}{%s}{%s}",
+            keylist(v.k, vorder), v.name, v.text, v.start, v.unit, v.sig,
+            v.type)
+    end
+    for _, r in ipairs(X.program) do
+        if r.kind == "rule" then
+            L[#L + 1] = string.format("\\mrule%s%s{%s}{%s}",
+                r.star and "*" or "",
+                keylist(r.k, { "blank", "alias", "aliasleft", "aliasright" }),
+                r.target, r.expr)
+        elseif r.kind == "text" then
+            L[#L + 1] = "\\mruletext{" .. r.text .. "}"
+        else
+            L[#L + 1] = string.format("\\mstop%s%s{%s}",
+                r.star and "*" or "", keylist(r.k, { "blank", "alias" }),
+                r.expr)
+        end
+    end
+    local ins = M.instructions[p]
+    if ins then
+        L[#L + 1] = "\\begin{modelinstruction}"
+        local paras = {}
+        for para in (M.export_tidy(ins) .. "\\par"):gmatch("(.-)\\par%f[%A]") do
+            para = para:gsub("^%s+", ""):gsub("%s+$", "")
+            if para ~= "" then paras[#paras + 1] = para end
+        end
+        L[#L + 1] = table.concat(paras, "\n\n")
+        L[#L + 1] = "\\end{modelinstruction}"
+    end
+    local dir = path:match("^(.*)/[^/]*$")
+    if dir and dir ~= "" and lfs and not lfs.isdir(dir) then
+        local acc = ""
+        for part in dir:gmatch("[^/]+") do
+            acc = (acc == "" and part) or (acc .. "/" .. part)
+            if not lfs.isdir(acc) then lfs.mkdir(acc) end
+        end
+    end
+    local fh, err = io.open(path, "wb")
+    if not fh then
+        export_warn("cannot write " .. path .. ": " .. tostring(err))
+    else
+        fh:write(table.concat(L, "\n") .. "\n")
+        fh:close()
+    end
+    local W = X.warnings
+    X = nil
+    return W
+end
+
+-- Called by \exportmodel: write, then report the warnings to TeX.
+function M.tex_export_write(path, version, positions, style, gridmaxx)
+    local p = X.p
+    -- \ver@numodel.sty: "<date> v<version> <description>"
+    version = version:match("v(%d[%w%.%-]*)") or version
+    local W = M.export_write(path, version, positions, style,
+        tonumber(gridmaxx) or 0)
+    for _, w in ipairs(W) do
+        tex.sprint("\\numodelexportwarn{")
+        tex.sprint(-2, p)
+        tex.sprint("}{")
+        tex.sprint(-2, w)
+        tex.sprint("}")
+    end
+    tex.sprint("\\numodelexportwritten{")
+    tex.sprint(-2, path)
+    tex.sprint("}")
 end
 
 -- ====================================================================
@@ -2345,6 +2691,23 @@ function M.register_unit(name, formatted)
         if plain ~= "" then factors[1] = { sym = plain, e = 1 } end
     end
     if #factors > 0 then M.siunitx_units[name] = factors end
+end
+
+-- The symbol of a unit of the document's own, as \mprovideunit writes
+-- it (animals; km/h for a compound unit), and whether the unit is one
+-- symbol, so that the symbol is its whole definition.
+function M.unit_symbol(name)
+    local f = M.siunitx_units[name]
+    if not f then return nil, false end
+    return (M.plain_unit("\\" .. name)), (#f == 1 and f[1].e == 1)
+end
+
+-- \mprovideunit on a unit that exists: its symbol when that differs
+-- from sym, else "".
+function M.unit_conflict(name, sym)
+    local have = M.unit_symbol(name)
+    local want = (M.plain_unit(sym))
+    if have and have ~= want then tex.sprint(-2, have) end
 end
 
 local function fmt_power(sym, e)
@@ -2652,7 +3015,7 @@ local function print_call(n, ctx)
     -- unit (tested in Coach 7: with degrees Arctan(1) = 45, although
     -- the guide says "radialen"); inv_deg / inv_rad wrap them for an
     -- answer in degrees (asind) / radians (asin).
-    local degrees = M.settings.angles == "degrees"
+    local degrees = (M.active_angles or M.settings.angles) == "degrees"
     local fwd_deg = degrees and a1 or (D.pi .. "/180*" .. f1)
     local fwd_rad = degrees and ("180/" .. D.pi .. "*" .. f1) or a1
     local function inv_deg(f, s)
@@ -2958,7 +3321,7 @@ function H.and_(a, b) if a == 0 then return a end return b end
 function H.or_(a, b) if a ~= 0 then return a end return b end
 function H.not_(a) return (a == 0) and 1 or 0 end
 function H.tern(c, a, b) if c ~= 0 then return a end return b end
-function H.sign(x) return (x > 0 and 1) or (x < 0 and -1) or 0 end
+function H.sign(x) return (x > 0 and 1.0) or (x < 0 and -1.0) or 0.0 end
 -- l3fp rounds ties to even.
 local function round_even(x)
     local f = math.floor(x)
@@ -2991,7 +3354,7 @@ end
 -- fact: as l3fp, for whole numbers >= 0 only (else NaN).
 function H.fact(x)
     if x ~= x or x < 0 or x ~= math.floor(x) then return 0/0 end
-    local r = 1
+    local r = 1.0                 -- a float: 21! does not fit an integer
     for i = 2, x do
         r = r * i
         if r == math.huge then break end
@@ -3005,7 +3368,7 @@ function H.logb(x)
     if x ~= x or x == math.huge or x == -math.huge then
         return math.abs(x)
     end
-    return tonumber(string.format("%.15e", x):match("e([-+]%d+)$"))
+    return tonumber(string.format("%.15e", x):match("e([-+]%d+)$")) + 0.0
 end
 function H.min(...) return math.min(...) end
 function H.max(...) return math.max(...) end
@@ -3037,8 +3400,8 @@ local lua_fn_tpl = {
     acotd = "(math.atan(1/($1))/DEG)", acscd = "(math.asin(1/($1))/DEG)",
     asecd = "(math.acos(1/($1))/DEG)",
 }
-local lua_const = { pi = "math.pi", deg = "DEG", ["true"] = "1",
-    ["false"] = "0", inf = "math.huge", nan = "(0/0)" }
+local lua_const = { pi = "math.pi", deg = "DEG", ["true"] = "1.0",
+    ["false"] = "0.0", inf = "math.huge", nan = "(0/0)" }
 local lua_binop = { ["+"] = "+", ["-"] = "-", ["*"] = "*", ["/"] = "/",
     imul = "*", ["^"] = "^" }
 local lua_cmp = { ["<"] = "H.lt", ["<="] = "H.le", [">"] = "H.gt",
@@ -3051,8 +3414,12 @@ local lua_cmp = { ["<"] = "H.lt", ["<="] = "H.le", [">"] = "H.gt",
 local function to_lua(n, vars)
     local k = n.k
     if k == "num" then
+        -- Always a float: Lua 5.3 reads 2 as an integer, and integer
+        -- products wrap around without a warning (N := N*2 is 0 after
+        -- 64 steps).  l3fp, and so engine=fpeval, has no integers.
         local s = n.s
         if s:sub(1, 1) == "." then s = "0" .. s end
+        if not s:find("[.eE]") then s = s .. ".0" end
         return "(" .. s .. ")"
     elseif k == "var" then
         if not vars[n.s] then error("\\" .. n.s .. " is not a variable of this model", 0) end
@@ -3134,7 +3501,8 @@ function M.run_compiled(p, c, init, maxiter, dry)
         if not seen[n] then seen[n] = true; names[#names + 1] = n end
     end
     local v = {}
-    for _, n in ipairs(names) do v[n] = tonumber(init[n]) or 0 end
+    -- Start values as floats (see to_lua): tonumber("1") is an integer.
+    for _, n in ipairs(names) do v[n] = (tonumber(init[n]) or 0) + 0.0 end
     local series = {}
     for _, n in ipairs(names) do series[n] = {} end
     local steps, hit = 0, false
@@ -3230,6 +3598,9 @@ end
 -- names = { fullname -> plain name }, warnings = { ... } }.
 function M.plaintext(p, opts)
     opts = opts or {}
+    -- The angles of this model, for the printer above (also for an
+    -- exporter that prints expressions of the model after this call).
+    M.active_angles = M.model_setting(p, "angles")
     local D = M.dialects[opts.dialect or "NL"]
     if not D then error("numodel: unknown dialect " .. tostring(opts.dialect)) end
     local g = M.get_model(p)
@@ -3397,9 +3768,9 @@ function M.tex_writeback(p)
         local gx = L.gridx == nil and -1 or L.gridx
         local gy = L.gridy == nil and -1 or L.gridy
         emit(string.format(
-            "\\cs_gset:cpe { %s gridx } { %d }", name, gx))
+            "\\cs_gset:cpe { %s gridx } { %s }", name, tex_coord(gx)))
         emit(string.format(
-            "\\cs_gset:cpe { %s gridy } { %d }", name, gy))
+            "\\cs_gset:cpe { %s gridy } { %s }", name, tex_coord(gy)))
     end
 
     -- 2. vpos_x / vpos_y props (only when set — diagram-style=forrester|edu).
@@ -3407,13 +3778,13 @@ function M.tex_writeback(p)
         local L = m.layout and m.layout[name] or {}
         if L.vpos_x then
             emit(string.format(
-                "\\prop_put:Nnn \\l__numodel_vpos_x_prop {%s} {%d}",
-                name, L.vpos_x))
+                "\\prop_put:Nnn \\l__numodel_vpos_x_prop {%s} {%s}",
+                name, tex_coord(L.vpos_x)))
         end
         if L.vpos_y then
             emit(string.format(
-                "\\prop_put:Nnn \\l__numodel_vpos_y_prop {%s} {%d}",
-                name, L.vpos_y))
+                "\\prop_put:Nnn \\l__numodel_vpos_y_prop {%s} {%s}",
+                name, tex_coord(L.vpos_y)))
         end
     end
 
@@ -3438,8 +3809,9 @@ function M.tex_writeback(p)
         local L = m.layout and m.layout[id] or {}
         if L.gridx then
             emit(string.format(
-                "\\prop_put:Nnn \\l__numodel_unnamed_between_prop {%s} {{%s}{%s}{%d}{%d}}",
-                id, F.between_valve[id], F.between_target[id], L.gridx, L.gridy))
+                "\\prop_put:Nnn \\l__numodel_unnamed_between_prop {%s} {{%s}{%s}{%s}{%s}}",
+                id, F.between_valve[id], F.between_target[id],
+                tex_coord(L.gridx), tex_coord(L.gridy)))
         end
     end
 
@@ -3474,22 +3846,22 @@ function M.tex_writeback(p)
         local L = m.layout and m.layout[stock] or {}
         if L.sv_gridx then
             emit(string.format(
-                "\\prop_put:Nnn \\l__numodel_stock_valve_prop {%s__svgx} {%d}",
-                stock, L.sv_gridx))
+                "\\prop_put:Nnn \\l__numodel_stock_valve_prop {%s__svgx} {%s}",
+                stock, tex_coord(L.sv_gridx)))
             emit(string.format(
-                "\\prop_put:Nnn \\l__numodel_stock_valve_prop {%s__svgy} {%d}",
-                stock, L.sv_gridy or L.gridy or 0))
+                "\\prop_put:Nnn \\l__numodel_stock_valve_prop {%s__svgy} {%s}",
+                stock, tex_coord(L.sv_gridy or L.gridy or 0)))
         end
     end
     for stock, _ in pairs(F.stock_phantom_valve or {}) do
         local L = m.layout and m.layout[stock] or {}
         if L.sv_gridx then
             emit(string.format(
-                "\\prop_put:Nnn \\l__numodel_stock_phantom_valve_prop {%s__svgx} {%d}",
-                stock, L.sv_gridx))
+                "\\prop_put:Nnn \\l__numodel_stock_phantom_valve_prop {%s__svgx} {%s}",
+                stock, tex_coord(L.sv_gridx)))
             emit(string.format(
-                "\\prop_put:Nnn \\l__numodel_stock_phantom_valve_prop {%s__svgy} {%d}",
-                stock, L.sv_gridy or L.gridy or 0))
+                "\\prop_put:Nnn \\l__numodel_stock_phantom_valve_prop {%s__svgy} {%s}",
+                stock, tex_coord(L.sv_gridy or L.gridy or 0)))
         end
     end
     for stock, src in pairs(F.stock_phantom_outvalve or {}) do
@@ -3499,11 +3871,11 @@ function M.tex_writeback(p)
                 "\\prop_put:Nnn \\l__numodel_stock_phantom_outvalve_prop {%s} {%s}",
                 stock, src))
             emit(string.format(
-                "\\prop_put:Nnn \\l__numodel_stock_phantom_outvalve_prop {%s__sogx} {%d}",
-                stock, L.so_gridx))
+                "\\prop_put:Nnn \\l__numodel_stock_phantom_outvalve_prop {%s__sogx} {%s}",
+                stock, tex_coord(L.so_gridx)))
             emit(string.format(
-                "\\prop_put:Nnn \\l__numodel_stock_phantom_outvalve_prop {%s__sogy} {%d}",
-                stock, L.so_gridy or L.gridy or 0))
+                "\\prop_put:Nnn \\l__numodel_stock_phantom_outvalve_prop {%s__sogy} {%s}",
+                stock, tex_coord(L.so_gridy or L.gridy or 0)))
         end
     end
 

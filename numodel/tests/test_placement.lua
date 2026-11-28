@@ -114,6 +114,35 @@ return {
         ctx.assert_eq("gridx only constant", "(2,2)", pos(p, "K"))
 
         ----------------------------------------------------------------
+        -- 6b. A position that is not a whole number: drawn exactly,
+        --     taking the nearest cell, or both from 1/4 to 3/4.
+        ----------------------------------------------------------------
+        local function cells(v) return table.concat(numodel.grid_cells(v), ",") end
+        ctx.assert_eq("cells 1", "1", cells(1))
+        ctx.assert_eq("cells 1.1", "1", cells(1.1))
+        ctx.assert_eq("cells 1.25", "1,2", cells(1.25))
+        ctx.assert_eq("cells 1.5", "1,2", cells(1.5))
+        ctx.assert_eq("cells 1.75", "1,2", cells(1.75))
+        ctx.assert_eq("cells 1.8", "2", cells(1.8))
+        ctx.assert_eq("cells -0.5", "-1,0", cells(-0.5))
+        p = setup("fr", { {"A",S}, {"B",S}, {"C",S}, {"H",A,1.5,1},
+                          {"X",A}, {"Y",A}, {"Z",A} })
+        numodel.compute_layout(p, "tight", 0)
+        ctx.assert_eq("fraction drawn exactly", "(1.5,1)", pos(p, "H"))
+        ctx.assert_eq("aux before it", "(0,1)", pos(p, "X"))
+        ctx.assert_eq("aux skips both cells", "(3,1)", pos(p, "Y"))
+        p = setup("fr2", { {"A",S}, {"H",A,1.1,1}, {"X",A}, {"Y",A} })
+        numodel.compute_layout(p, "tight", 0)
+        ctx.assert_eq("1.1 frees column 2", "(2,1)", pos(p, "Y"))
+        -- a fixed stock between columns: its valve too
+        p = setup("fr3", { {"S",S,1.5,0}, {"F",A}, {"T",S} },
+                  { {"S", "S + F*Dt"} })
+        numodel.compute_layout(p, "tight", 0)
+        ctx.assert_eq("fixed stock between", "(1.5,0)", pos(p, "S"))
+        ctx.assert_eq("its valve", "(0.5,0)", pos(p, "F"))
+        ctx.assert_eq("auto stock after both", "(3,0)", pos(p, "T"))
+
+        ----------------------------------------------------------------
         -- 7. The cell of an unnamed valve of a fixed stock stays free.
         ----------------------------------------------------------------
         p = setup("r1", { {"N",S,1,0}, {"M",S}, {"G",C} },
@@ -231,6 +260,57 @@ return {
         ctx.assert_eq("wrapped unnamed A", "(0,0)", pos(p, "A"))
         ctx.assert_eq("wrapped unnamed valve", "(1,0)", pos(p, "A__ub"))
         ctx.assert_eq("wrapped earlier stock", "(0,1)", pos(p, "X"))
+
+        ----------------------------------------------------------------
+        -- 11c. Fixed positions reproduce the automatic layout: every
+        --      placed variable fixed where the automatic layout put it
+        --      (what \exportmodel[positions=fixed] writes) gives the
+        --      same dump_layout.
+        ----------------------------------------------------------------
+        local function fixed_again(label, vars, rules, style)
+            local q = setup("fa", vars, rules)
+            numodel.compute_layout(q, style, 0)
+            local m = numodel.models[q]
+            local before = numodel.dump_layout(q)
+            local fixed = {}
+            for _, v in ipairs(vars) do
+                local L = m.layout[v[1]] or {}
+                if v[2] ~= "system" and L.gridx
+                   and (L.placed or L.gridx ~= -1) then
+                    fixed[#fixed + 1] = { v[1], v[2], L.gridx, L.gridy }
+                else
+                    fixed[#fixed + 1] = { v[1], v[2] }
+                end
+            end
+            q = setup("fa", fixed, rules)
+            numodel.compute_layout(q, style, 0)
+            ctx.assert_eq("fixed again: " .. label .. " (" .. style .. ")",
+                before, numodel.dump_layout(q))
+        end
+        local cases = {
+            { "fall", { {"V",S}, {"Y",S}, {"G",C} },
+              { {"V", "V + G*Dt"}, {"Y", "Y + V*Dt"} } },
+            { "two-way", { {"A",S}, {"B",S}, {"P",A}, {"Q",A}, {"K",C} },
+              { {"P", "K*A"}, {"Q", "K*B"},
+                {"A", "A - P*Dt + Q*Dt"}, {"B", "B + P*Dt - Q*Dt"} } },
+            { "sirs", { {"S",S}, {"I",S}, {"R",S}, {"X",A}, {"Y",A},
+                        {"Z",A}, {"H",A} },
+              { {"S", "S - X*Dt + Z*Dt"}, {"I", "I + X*Dt - Y*Dt"},
+                {"R", "R + Y*Dt - Z*Dt"} } },
+            { "unnamed loop", { {"A",S}, {"B",S}, {"K",C}, {"L",C} },
+              { {"A", "A - K*A*Dt + L*B*Dt"}, {"B", "B + K*A*Dt - L*B*Dt"} } },
+            { "shared", { {"P",S}, {"Q",S}, {"R",S}, {"F",A}, {"G",A} },
+              { {"P", "P + F*Dt"}, {"Q", "Q + F*Dt - G*Dt"},
+                {"R", "R - G*Dt"} } },
+            { "named and unnamed out", { {"H",S}, {"V",S}, {"F",A} },
+              { {"H", "H - V*Dt - F*Dt"} } },
+            { "between and extra", { {"A",S}, {"B",S}, {"C",S}, {"F",A} },
+              { {"A", "A - F*Dt"}, {"B", "B + F*Dt"}, {"C", "C + F*Dt"} } },
+        }
+        for _, c in ipairs(cases) do
+            fixed_again(c[1], c[2], c[3], "tight")
+            fixed_again(c[1], c[2], c[3], "edu")
+        end
 
         ----------------------------------------------------------------
         -- 12. Arrows go around what is in the way.

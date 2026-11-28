@@ -1,0 +1,216 @@
+This is a generated file for the l3build validation system.
+Don't change this file in any respect.
+=== A plain model, with settings of its own ===
+Package numodel Info: Wrote model file 'ball.tex'.
+--- ball.tex
+% numodel-model 1 (numodel v<version>)
+\newmodelprefix[angles=degrees, engine=lua, maxiter=5000]{ball}
+\mvar{T}{t}{0}{\s}{2}{systeem}
+\mvar{Dt}{dt}{0.1}{\s}{2}{systeem}
+\mvar{V}{v}{0}{\m\per\s}{2}{voorraad}
+\mvar{Y}{y}{100}{\m}{3}{voorraad}
+\mvar{G}{g}{-9.81}{\m\per\s\squared}{3}{constante}
+\mvar{A}{a}{}{\m\per\s\squared}{3}{hulp}
+\mrule{A}{\ballG * cosd(0)}
+\mrule{V}{\ballV + \ballA * \ballDt}
+\mrule{Y}{\ballY + \ballV * \ballDt}
+\mrule{T}{\ballT + \ballDt}
+\mstop{\ballY <= 0}
+(ball-in.tex
+\g__numodel_rtball_rulecounter_int=\count...
+\g__numodel_rtball_steps_int=\count...
+)
+Package numodel Info: Wrote model file 'ball-again.tex'.
+file ball: identical
+dumps ball: identical
+=== Options, a conditional rule, free text, the instruction text ===
+Package numodel Info: Wrote model file 'out/sjab.tex'.
+--- out/sjab.tex
+% numodel-model 1 (numodel v<version>)
+\newmodelprefix[angles=radians, engine=lua, maxiter=20000]{sjab}
+\mvar{T}{t}{0}{\s}{2}{system}
+\mvar{Dt}{\Delta t}{0.05}{\s}{2}{system}
+\mvar[gridx=1, gridy=0, start-format=input, blank]{X}{x}{3000}{\m}{3}{stock}
+\mvar[alias={x \text{?}}, flowarrow-cloud-tip=true]{V}{v}{2*3}{\m\per\s}{2}{stock}
+\mvar[aliasleft={k_1}, aliasright={\cdots}]{K}{k}{0.24}{\kg\per\m}{2}{constant}
+\mrule[blank]{V}{\sjabV - \sjabK * \sjabV * \sjabDt}
+\mrule*[aliasleft={x_n}]{X}{\sjabV > 0 ? \sjabX + \sjabV * \sjabDt : \sjabX}
+\mruletext{\text{(einde)}}
+\mrule{T}{\sjabT + \sjabDt}
+\mstop*[alias={\text{stop}}]{\sjabT >= 2}
+\begin{modelinstruction}
+Een bal valt van \qty{100}{\m}. Neem $g = 9{,}81$.
+Opdrachten: bereken de \textbf{eindsnelheid}.
+\end{modelinstruction}
+(out/sjab-in.tex
+\g__numodel_rtsjab_rulecounter_int=\count...
+\g__numodel_rtsjab_steps_int=\count...
+)
+Package numodel Info: Wrote model file 'out/sjab-again.tex'.
+file out/sjab: identical
+dumps out/sjab: identical
+=== A copy, changed: written out; a macro becomes its value ===
+Package numodel Warning: \exportmodel, model 'kopie': the rule for V uses \kwaarde, not a variable of the model; written as its value.
+Package numodel Warning: \exportmodel, model 'kopie': the rule for K uses \fpeval, not a variable of the model; written as its value.
+Package numodel Info: Wrote model file 'kopie.tex'.
+--- kopie.tex
+% numodel-model 1 (numodel v<version>)
+\newmodelprefix[angles=radians, engine=lua, maxiter=20000]{kopie}
+\mvar{T}{t}{0}{\s}{2}{system}
+\mvar{Dt}{\Delta t}{0.05}{\s}{2}{system}
+\mvar[gridx=1, gridy=0, start-format=input, blank]{X}{x}{3000}{\m}{3}{stock}
+\mvar[alias={x \text{?}}, flowarrow-cloud-tip=true]{V}{v}{4}{\m\per\s}{2}{stock}
+\mvar[aliasleft={k_1}, aliasright={\cdots}]{K}{k}{0.24}{\kg\per\m}{2}{constant}
+\mrule{V}{\kopieV - 0.5* \kopieV * \kopieDt}
+\mruletext{\text{(einde)}}
+\mrule{K}{\kopieK + 6 * \kopieDt}
+\mrule{T}{\kopieT + \kopieDt}
+\mstop*[alias={\text{stop}}]{\kopieT >= 2}
+(kopie-in.tex
+\g__numodel_rtkopie_rulecounter_int=\count...
+\g__numodel_rtkopie_steps_int=\count...
+)
+Package numodel Info: Wrote model file 'kopie-again.tex'.
+file kopie: identical
+dumps kopie: identical
+=== A closed loop ===
+Package numodel Info: Wrote model file 'loop.tex'.
+--- loop.tex
+% numodel-model 1 (numodel v<version>)
+\newmodelprefix[angles=radians, engine=lua, maxiter=20000]{loop}
+\mvar{T}{t}{0}{\s}{2}{system}
+\mvar{Dt}{dt}{0.1}{\s}{2}{system}
+\mvar{A}{V_A}{100}{\litre}{3}{stock}
+\mvar{B}{V_B}{0}{\litre}{3}{stock}
+\mvar{P}{P}{}{\litre\per\s}{3}{aux}
+\mvar{K}{k}{0.1}{\per\s}{2}{constant}
+\mvar{H}{h}{}{\litre}{3}{aux}
+\mrule{P}{\loopK * \loopA}
+\mrule{H}{\loopA + \loopB}
+\mrule{A}{\loopA - \loopP * \loopDt + \loopK * \loopB * \loopDt}
+\mrule{B}{\loopB + \loopP * \loopDt - \loopK * \loopB * \loopDt}
+\mrule{T}{\loopT + \loopDt}
+\mstop{\loopT >= 1}
+(loop-in.tex
+\g__numodel_rtloop_rulecounter_int=\count...
+\g__numodel_rtloop_steps_int=\count...
+)
+Package numodel Info: Wrote model file 'loop-again.tex'.
+file loop: identical
+dumps loop: identical
+=== Units of the document's own: \mprovideunit ===
+Package numodel Warning: \exportmodel, model 'pop': the unit \kmh is a compound unit; written as the symbol km/h.
+Package numodel Info: Wrote model file 'pop.tex'.
+--- pop.tex
+% numodel-model 1 (numodel v<version>)
+\newmodelprefix[angles=radians, engine=lua, maxiter=20000]{pop}
+\mprovideunit{\animals}{animals}
+\mprovideunit{\kmh}{km/h}
+\mvar{T}{t}{0}{\s}{2}{system}
+\mvar{Dt}{dt}{1}{\s}{2}{system}
+\mvar{N}{N}{10}{\animals}{2}{stock}
+\mvar{G}{g}{0.1}{\per\s}{2}{constant}
+\mvar{V}{v}{30}{\kmh}{2}{constant}
+\mvar{W}{W}{}{\animals\per\s}{2}{aux}
+\mrule{W}{\popG * \popN}
+\mrule{N}{\popN + \popW * \popDt}
+\mrule{T}{\popT + \popDt}
+\mstop{\popT >= 3}
+(pop-in.tex
+\g__numodel_rtpop_rulecounter_int=\count...
+\g__numodel_rtpop_steps_int=\count...
+)
+Package numodel Warning: \exportmodel, model 'rtpop': the unit \kmh is a compound unit; written as the symbol km/h.
+Package numodel Info: Wrote model file 'pop-again.tex'.
+file pop: identical
+dumps pop: identical
+=== \mprovideunit: a new unit is declared, an existing one kept ===
+declared
+Package numodel Warning: The unit \animals already exists with the symbol 'animals'; the symbol 'dieren' of \mprovideunit is not used.
+=== positions=fixed (tight) ===
+Package numodel Info: Wrote model file 'ball-fixed.tex'.
+--- ball-fixed.tex
+% numodel-model 1 (numodel v<version>)
+\newmodelprefix[angles=degrees, engine=lua, maxiter=5000]{ball}
+\mvar{T}{t}{0}{\s}{2}{systeem}
+\mvar{Dt}{dt}{0.1}{\s}{2}{systeem}
+\mvar[gridx=1, gridy=0]{V}{v}{0}{\m\per\s}{2}{voorraad}
+\mvar[gridx=3, gridy=0]{Y}{y}{100}{\m}{3}{voorraad}
+\mvar[gridx=0, gridy=1]{G}{g}{-9.81}{\m\per\s\squared}{3}{constante}
+\mvar[gridx=0, gridy=0]{A}{a}{}{\m\per\s\squared}{3}{hulp}
+\mrule{A}{\ballG * cosd(0)}
+\mrule{V}{\ballV + \ballA * \ballDt}
+\mrule{Y}{\ballY + \ballV * \ballDt}
+\mrule{T}{\ballT + \ballDt}
+\mstop{\ballY <= 0}
+(ball-fixed-in.tex
+\g__numodel_fxball_rulecounter_int=\count...
+\g__numodel_fxball_steps_int=\count...
+)
+Package numodel Info: Wrote model file 'ball-fixed-again.tex'.
+file ball-fixed written again: identical
+layout ball-fixed (tight): identical
+Package numodel Info: Wrote model file 'loop-fixed.tex'.
+--- loop-fixed.tex
+% numodel-model 1 (numodel v<version>)
+\newmodelprefix[angles=radians, engine=lua, maxiter=20000]{loop}
+\mvar{T}{t}{0}{\s}{2}{system}
+\mvar{Dt}{dt}{0.1}{\s}{2}{system}
+\mvar[gridx=0, gridy=0]{A}{V_A}{100}{\litre}{3}{stock}
+\mvar[gridx=2, gridy=0]{B}{V_B}{0}{\litre}{3}{stock}
+\mvar[gridx=1, gridy=0]{P}{P}{}{\litre\per\s}{3}{aux}
+\mvar[gridx=0, gridy=2]{K}{k}{0.1}{\per\s}{2}{constant}
+\mvar[gridx=0, gridy=1]{H}{h}{}{\litre}{3}{aux}
+\mrule{P}{\loopK * \loopA}
+\mrule{H}{\loopA + \loopB}
+\mrule{A}{\loopA - \loopP * \loopDt + \loopK * \loopB * \loopDt}
+\mrule{B}{\loopB + \loopP * \loopDt - \loopK * \loopB * \loopDt}
+\mrule{T}{\loopT + \loopDt}
+\mstop{\loopT >= 1}
+(loop-fixed-in.tex
+\g__numodel_fxloop_rulecounter_int=\count...
+\g__numodel_fxloop_steps_int=\count...
+)
+Package numodel Info: Wrote model file 'loop-fixed-again.tex'.
+file loop-fixed written again: identical
+layout loop-fixed (tight): identical
+=== positions=fixed (edu) ===
+Package numodel Info: Wrote model file 'loop-edu.tex'.
+--- loop-edu.tex
+% numodel-model 1 (numodel v<version>)
+\newmodelprefix[angles=radians, engine=lua, maxiter=20000]{loop}
+\mvar{T}{t}{0}{\s}{2}{system}
+\mvar{Dt}{dt}{0.1}{\s}{2}{system}
+\mvar[gridx=0, gridy=0]{A}{V_A}{100}{\litre}{3}{stock}
+\mvar[gridx=2, gridy=0]{B}{V_B}{0}{\litre}{3}{stock}
+\mvar[gridx=0, gridy=1]{P}{P}{}{\litre\per\s}{3}{aux}
+\mvar[gridx=0, gridy=2]{K}{k}{0.1}{\per\s}{2}{constant}
+\mvar[gridx=2, gridy=1]{H}{h}{}{\litre}{3}{aux}
+\mrule{P}{\loopK * \loopA}
+\mrule{H}{\loopA + \loopB}
+\mrule{A}{\loopA - \loopP * \loopDt + \loopK * \loopB * \loopDt}
+\mrule{B}{\loopB + \loopP * \loopDt - \loopK * \loopB * \loopDt}
+\mrule{T}{\loopT + \loopDt}
+\mstop{\loopT >= 1}
+(loop-edu-in.tex
+\g__numodel_fxloopedu_rulecounter_int=\count...
+\g__numodel_fxloopedu_steps_int=\count...
+)
+Package numodel Info: Wrote model file 'loop-edu-again.tex'.
+file loop-edu written again: identical
+layout loop-edu (edu): identical
+=== modelinstruction ===
+typeset
+=== A redefinition warns, a model without one too ===
+Package numodel Warning: The instruction text of model 'sjab' is being redefined.
+Package numodel Warning: Model 'ball' has no instruction text (modelinstruction).
+=== Errors ===
+! Package numodel Error: \exportmodel: there is no model 'geen'.
+Type <return> to continue.
+ ...                                              
+l. ...\exportmodel[prefix=geen]{geen}
+LaTeX does not know anything more about this error, sorry.
+Try typing <return> to proceed.
+If that doesn't work, type X <return> to quit.
+=== End ===
+(m016-export.aux)

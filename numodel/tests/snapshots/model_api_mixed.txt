@@ -9,3 +9,5 @@ program:
   text: \text {(rest weggelaten)}
 stop=nil
 maxiter=20000
+angles=radians
+engine=lua

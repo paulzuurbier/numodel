@@ -25,7 +25,7 @@
 %    \begin{macrocode}
 %<*package>
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{numodel}[2026/11/12 v0.13.1
+\ProvidesPackage{numodel}[2026/11/28 v0.14.0
   Numerical physics models with Euler integration and Forrester diagrams]
 
 \RequirePackage{expl3}
@@ -188,6 +188,14 @@
 \cs_new_protected:Npn \__numodel_debug:n #1
   { \bool_if:NT \g__numodel_debug_bool { \typeout {#1} } }
 
+% The units siunitx knows when numodel is loaded: siunitx's own.  A
+% unit declared later (\DeclareSIUnit in the preamble or the document)
+% is one of the document's own, which \exportmodel writes as
+% \mprovideunit.
+\seq_new:N \g__numodel_builtin_units_seq
+\cs_if_exist:NT \l_siunitx_unit_seq
+  { \seq_gset_eq:NN \g__numodel_builtin_units_seq \l_siunitx_unit_seq }
+
 % Units of the document's own (\DeclareSIUnit): tell Lua the symbol
 % siunitx typesets for every unit macro in #1 that siunitx knows, so
 % plain-text exports (numodel-coach) can use it.
@@ -300,6 +308,7 @@ end
 \tl_new:N   \g_numodel_stop_expr_tl  % stop-condition expression for execution
 \int_new:N  \g_numodel_steps_int     % number of executed steps
 \int_new:N  \g_numodel_maxiter_int   % safety limit (init via \numodelsetup)
+\int_new:N  \l__numodel_eff_maxiter_int  % of the model being computed
 \int_new:N  \g_numodel_gridmaxx_int  % \graphicmodel wrap threshold (0 = off)
 
 % --- Graphic-model infrastructure (Phase 1) ---
@@ -673,8 +682,14 @@ end
       { \__numodel_setup_choice:Nnnn \g__numodel_startfmt_tl
           { start-format } { rounded , input } {#1} },
     engine              .code:n =
-      { \__numodel_setup_choice:Nnnn \g__numodel_engine_tl
-          { engine } { fpeval , lua , compare } {#1} },
+      {
+        \__numodel_setup_choice:Nnnn \g__numodel_engine_tl
+          { engine } { fpeval , lua , compare } {#1}
+        \directlua{ numodel.set_setting("engine",
+          "\tl_use:N \g__numodel_engine_tl") }
+      },
+    % Directory of \exportmodel (empty: the working directory).
+    dir                 .tl_gset:N = \g__numodel_export_dir_tl,
     debug               .bool_gset:N = \g__numodel_debug_bool,
     % Document-wide tabularray options for \tablemodel (before a
     % table's own table={...}).  Expanded once, so a macro holding the
@@ -767,6 +782,7 @@ end
     table-style         .meta:nn = { numodel / setup }{ table-style         = #1 },
     tblrenv             .meta:nn = { numodel / setup }{ tblrenv             = #1 },
     decimal-separator   .meta:nn = { numodel / setup }{ decimal-separator   = #1 },
+    dir                 .meta:nn = { numodel / setup }{ dir                 = #1 },
   }
 \ProcessKeyOptions [ numodel / pkg ]
 
@@ -845,12 +861,73 @@ end
     \seq_new:c  { g__numodel_ #1 _log_seq       }   % declaration log
   }
 
-% Public commands for prefix management
-\NewDocumentCommand{\newmodelprefix}{ m }
+% Settings of one model: \newmodelprefix[angles=..., engine=...,
+% maxiter=...]{p}.  They win over the document setting (\numodelsetup)
+% for that model only, so that a model file read with \input changes
+% no other model.  Kept in a property list "<prefix>/<key>", and in Lua
+% for the exporters; \copymodel passes them on to the copy.
+\prop_new:N \g__numodel_model_settings_prop
+\tl_new:N   \l__numodel_model_prefix_tl
+\cs_generate_variant:Nn \prop_gput:Nnn { Nee }
+\cs_new_protected:Npn \__numodel_model_set:nn #1#2
   {
-    \__numodel_debug:n{NEWPREFIX~start:~#1}
-    \seq_if_in:NnTF \g_numodel_prefixes_seq {#1}
-      { \msg_error:nnn { numodel } { prefix-exists } {#1} }
+    \prop_gput:Nee \g__numodel_model_settings_prop
+      { \l__numodel_model_prefix_tl / #1 } {#2}
+    \lua_now:e
+      {
+        numodel.set_model_setting(
+          "\lua_escape:e { \l__numodel_model_prefix_tl }", "#1", "#2")
+      }
+  }
+\keys_define:nn { numodel / model }
+  {
+    angles  .choices:nn = { radians , degrees }
+      { \__numodel_model_set:nn { angles } { \l_keys_choice_tl } } ,
+    engine  .choices:nn = { fpeval , lua , compare }
+      { \__numodel_model_set:nn { engine } { \l_keys_choice_tl } } ,
+    maxiter .code:n =
+      { \__numodel_model_set:nn { maxiter } { \int_eval:n {#1} } } ,
+  }
+% The setting #2 (angles, engine, maxiter) of model #1: the model's
+% own, else the document's.  Expandable.
+\cs_new:Npn \__numodel_setting:nn #1#2
+  {
+    \str_if_eq:eeTF
+      { \prop_item:Nn \g__numodel_model_settings_prop { #1 / #2 } } { }
+      { \__numodel_global_setting:n {#2} }
+      { \prop_item:Nn \g__numodel_model_settings_prop { #1 / #2 } }
+  }
+\cs_generate_variant:Nn \__numodel_setting:nn { V }
+\cs_new:Npn \__numodel_global_setting:n #1
+  {
+    \str_case:nn {#1}
+      {
+        { angles }  { \tl_use:N \g__numodel_angles_tl }
+        { engine }  { \tl_use:N \g__numodel_engine_tl }
+        { maxiter } { \int_use:N \g_numodel_maxiter_int }
+      }
+  }
+\cs_new_protected:Npn \__numodel_copy_settings:nn #1#2
+  {
+    \clist_map_inline:nn { angles , engine , maxiter }
+      {
+        \prop_get:NnNT \g__numodel_model_settings_prop { #1 / ##1 }
+          \l_tmpa_tl
+          { \prop_gput:NnV \g__numodel_model_settings_prop { #2 / ##1 } \l_tmpa_tl }
+      }
+    \lua_now:e
+      {
+        numodel.copy_model_settings(
+          "\lua_escape:e {#1}", "\lua_escape:e {#2}")
+      }
+  }
+
+% Public commands for prefix management
+\NewDocumentCommand{\newmodelprefix}{ O{} m }
+  {
+    \__numodel_debug:n{NEWPREFIX~start:~#2}
+    \seq_if_in:NnTF \g_numodel_prefixes_seq {#2}
+      { \msg_error:nnn { numodel } { prefix-exists } {#2} }
       {
         \__numodel_debug:n{NEWPREFIX~save~current:~\g_numodel_current_prefix_tl}
         % Save current state under the previous prefix (if any)
@@ -858,17 +935,20 @@ end
           { \exp_args:NV \__numodel_save_state:n \g_numodel_current_prefix_tl }
         \__numodel_debug:n{NEWPREFIX~register}
         % Register new prefix + init backup vars + Lua state
-        \seq_gput_right:Nn \g_numodel_prefixes_seq {#1}
+        \seq_gput_right:Nn \g_numodel_prefixes_seq {#2}
         \__numodel_debug:n{NEWPREFIX~init_backup}
-        \__numodel_init_backup:n {#1}
+        \__numodel_init_backup:n {#2}
         \__numodel_debug:n{NEWPREFIX~lua_init}
-        \directlua{ numodel.init_prefix("#1") }
+        \directlua{ numodel.init_prefix("#2") }
         \__numodel_debug:n{NEWPREFIX~clear_state}
         % Clear current state and set the prefix
         \__numodel_clear_state:
         \__numodel_debug:n{NEWPREFIX~set_current}
-        \tl_gset:Nn \g_numodel_current_prefix_tl {#1}
-        \__numodel_debug:n{NEWPREFIX~done:~#1}
+        \tl_gset:Nn \g_numodel_current_prefix_tl {#2}
+        % Settings of this model
+        \tl_set:Nn \l__numodel_model_prefix_tl {#2}
+        \keys_set:nn { numodel / model } {#1}
+        \__numodel_debug:n{NEWPREFIX~done:~#2}
       }
   }
 
@@ -1168,6 +1248,27 @@ end
 % \mvar (further below) logs the declaration first; see "Declaration
 % log".  Any prefix= key is ignored here: the caller has already
 % switched to the right model.
+% A grid position is a number, not necessarily whole; a decimal comma
+% (gridx={1,5}) is read as a point.  It is normalised by \fp_eval:n, so
+% that TeX and Lua both read it.  Anything else is an error, and the
+% variable is placed automatically.
+\msg_new:nnnn { numodel } { bad-grid }
+  { #1~=~'#2'~is~not~a~number;~the~variable~is~placed~automatically. }
+  { A~grid~position~is~a~number~of~columns~or~rows,~such~as~3~or~1.5. }
+\cs_new_protected:Npn \__numodel_check_grid:Nn #1#2
+  {
+    \tl_replace_all:Nnn #1 { , } { . }
+    \regex_match:nVTF
+      { \A \s* [+\-]? ( \d+ (\.\d*)? | \.\d+ ) \s* \Z } #1
+      { \tl_set:Ne #1 { \fp_eval:n {#1} } }
+      {
+        \msg_error:nnnV { numodel } { bad-grid } {#2} #1
+        \tl_set:Nn #1 { -1 }
+      }
+  }
+\cs_generate_variant:Nn \msg_error:nnnn { nnnV }
+\cs_generate_variant:Nn \regex_match:nnTF { nV }
+
 \cs_new_protected:Npn \__numodel_mvar_exec:nnnnnnn #1#2#3#4#5#6#7 {%
   \__numodel_debug:n{MVAR~start:~#2}
   % Parse optional keys (prefix, gridx, gridy, alias, aliasleft, aliasright,
@@ -1183,6 +1284,8 @@ end
   \bool_set_false:N \l__numodel_blank_bool
   \__numodel_debug:n{MVAR~before-keys-set}
   \keys_set:nn { numodel / mvar } {#1}
+  \__numodel_check_grid:Nn \l__numodel_gridx_tl { gridx }
+  \__numodel_check_grid:Nn \l__numodel_gridy_tl { gridy }
   \tl_clear:N \l__numodel_cmd_prefix_tl
   \__numodel_debug:n{MVAR~after-keys-set}
   \__numodel_resolve_eff_prefix:
@@ -1368,7 +1471,7 @@ end
 \msg_new:nnn { numodel } { empty-use }
   { Model~variable~'#1'~has~no~start~value~and~is~used~before~assignment. }
 \msg_new:nnn { numodel } { maxiter }
-  { computemodel~stopped~after~\int_use:N \g_numodel_maxiter_int \c_space_tl iterations~
+  { computemodel~stopped~after~\int_use:N \l__numodel_eff_maxiter_int \c_space_tl iterations~
     (safety~limit).~Check~stop~condition. }
 \msg_new:nnn { numodel } { no-stop }
   { computemodel:~no~stop~condition~defined.~Use~\token_to_str:N \mstop\space
@@ -1434,7 +1537,9 @@ end
 
 \cs_new_protected:Npn \__numodel_vars_to_display:N #1
   {
-    \str_if_eq:VnTF \g__numodel_angles_tl { degrees }
+    \str_if_eq:eeTF
+      { \__numodel_setting:Vn \g_numodel_current_prefix_tl { angles } }
+      { degrees }
       {
         \tl_clear:N \l__numodel_degfac_tl
         \tl_set:Nn \l__numodel_radfac_tl { \sfrac {180} {\pi} \cdot ~ }
@@ -2465,12 +2570,14 @@ end
 % keys.  The copy becomes the current model; change it further with
 % the ordinary commands.  A snapshot: later changes to source do not
 % reach the copy.  Not copied: computed results, diagrams, and
-% numodel-coach's instruction text.
+% the instruction text (modelinstruction).  The settings of the model
+% (angles, engine, maxiter) are copied.
 \NewDocumentCommand{\copymodel}{ O{} m m }
   {
     \seq_if_in:NnTF \g_numodel_prefixes_seq {#2}
       {
         \newmodelprefix {#3}
+        \__numodel_copy_settings:nn {#2} {#3}
         % Short names of the source's variables.
         \seq_clear:N \l__numodel_copy_names_seq
         \seq_map_inline:cn { \__numodel_log:n {#2} }
@@ -2555,6 +2662,332 @@ end
 \cs_generate_variant:Nn \__numodel_rebuild:n { e }
 \cs_generate_variant:Nn \msg_error:nnnnn { nneee }
 \cs_generate_variant:Nn \msg_error:nnnn { nnee }
+
+% ====================================================================
+% Instruction text: modelinstruction, \modelinstructiontext
+% ====================================================================
+% The environment modelinstruction defines the instruction text of a
+% model (current prefix or prefix=); it typesets nothing.
+% \modelinstructiontext shows it in the PDF, wherever and as often as
+% wanted; \exportmodel writes it to the model file and numodel-coach to
+% Coach's instruction window.  The body is kept twice: as tokens for
+% the PDF, and detokenized (in Lua) for the exporters.  One instruction
+% per model: a second definition replaces the first with a warning.
+% Not copied by \copymodel.  numodel-coach keeps the former names
+% coachinstruction and \coachinstructiontext as aliases.
+\msg_new:nnn { numodel } { instruction-redefined }
+  { The~instruction~text~of~model~'#1'~is~being~redefined. }
+\msg_new:nnn { numodel } { no-instruction }
+  { Model~'#1'~has~no~instruction~text~(modelinstruction). }
+\tl_new:N \l__numodel_instr_prefix_tl
+\keys_define:nn { numodel / instruction }
+  { prefix .tl_set:N = \l__numodel_instr_prefix_tl }
+
+\NewDocumentEnvironment { modelinstruction } { O{} +b }
+  {
+    \tl_set_eq:NN \l__numodel_instr_prefix_tl \g_numodel_current_prefix_tl
+    \keys_set:nn { numodel / instruction } {#1}
+    \tl_if_exist:cTF
+      { g__numodel_instruction_ \l__numodel_instr_prefix_tl _tl }
+      {
+        \msg_warning:nne { numodel } { instruction-redefined }
+          { \l__numodel_instr_prefix_tl }
+      }
+      { \tl_new:c { g__numodel_instruction_ \l__numodel_instr_prefix_tl _tl } }
+    \tl_gset:cn
+      { g__numodel_instruction_ \l__numodel_instr_prefix_tl _tl } {#2}
+    \lua_now:e
+      {
+        numodel.set_instruction(
+          "\lua_escape:e { \l__numodel_instr_prefix_tl }",
+          "\lua_escape:e { \detokenize {#2} }")
+      }
+  }
+  { }
+
+\NewDocumentCommand \modelinstructiontext { O{} }
+  {
+    \tl_set_eq:NN \l__numodel_instr_prefix_tl \g_numodel_current_prefix_tl
+    \keys_set:nn { numodel / instruction } {#1}
+    \tl_if_exist:cTF
+      { g__numodel_instruction_ \l__numodel_instr_prefix_tl _tl }
+      { \tl_use:c { g__numodel_instruction_ \l__numodel_instr_prefix_tl _tl } }
+      {
+        \msg_warning:nne { numodel } { no-instruction }
+          { \l__numodel_instr_prefix_tl }
+      }
+  }
+
+% ====================================================================
+% \exportmodel[keys]{name}: one model as a file of numodel commands
+% ====================================================================
+% Writes the model with the current prefix (or prefix=) to
+% <dir>/<name>.tex in the format of the manual's section "Model files".
+% The file is read back with \input.  The declarations come from the
+% model's declaration log, so the model is written out as it is after
+% \copymodel, replace, before=/after= and \mremoverule.  The log keeps
+% every argument as typed.  Expressions are passed twice: as typed,
+% and expanded with the model's own variables kept as they are (as for
+% the Lua engine), so that numodel.export_mvar/_rule/_stop can write
+% the value of a TeX macro that is no model variable.  numodel.lua
+% formats and writes the file.
+\msg_new:nnn { numodel } { export-no-model }
+  { \token_to_str:N \exportmodel :~there~is~no~model~'#1'. }
+\msg_new:nnn { numodel } { export }
+  { \token_to_str:N \exportmodel ,~model~'#1':~#2. }
+\msg_new:nnn { numodel } { export-written }
+  { Wrote~model~file~'#1'. }
+% Called from Lua (numodel.tex_export_write) with plain-letter names;
+% the arguments arrive as catcode-12 strings.
+\cs_new_protected:Npn \numodelexportwarn #1#2
+  { \msg_warning:nnnn { numodel } { export } {#1} {#2} }
+\cs_new_protected:Npn \numodelexportwritten #1
+  { \msg_info:nnn { numodel } { export-written } {#1} }
+
+\tl_new:N   \l__numodel_export_dir_tl
+\tl_new:N   \l__numodel_export_pos_tl
+\tl_new:N   \l__numodel_export_path_tl
+\tl_new:N   \l__numodel_export_exp_tl
+\tl_new:N   \l__numodel_export_keys_tl
+\tl_new:N   \l__numodel_x_gridx_tl
+\tl_new:N   \l__numodel_x_gridy_tl
+\tl_new:N   \l__numodel_x_alias_tl
+\tl_new:N   \l__numodel_x_aliasleft_tl
+\tl_new:N   \l__numodel_x_aliasright_tl
+\tl_new:N   \l__numodel_x_cloud_tl
+\tl_new:N   \l__numodel_x_startfmt_tl
+\bool_new:N \l__numodel_x_blank_bool
+
+\keys_define:nn { numodel / export }
+  {
+    prefix    .tl_set:N = \l__numodel_cmd_prefix_tl ,
+    dir       .tl_set:N = \l__numodel_export_dir_tl ,
+    positions .choices:nn = { auto , fixed }
+      { \tl_set:Ne \l__numodel_export_pos_tl { \l_keys_choice_tl } } ,
+  }
+% The options of a logged declaration; the position keys (before,
+% after, add, replace) and prefix are not part of the model.
+\keys_define:nn { numodel / xkeys }
+  {
+    gridx               .tl_set:N = \l__numodel_x_gridx_tl ,
+    gridy               .tl_set:N = \l__numodel_x_gridy_tl ,
+    alias               .tl_set:N = \l__numodel_x_alias_tl ,
+    aliasleft           .tl_set:N = \l__numodel_x_aliasleft_tl ,
+    aliasright          .tl_set:N = \l__numodel_x_aliasright_tl ,
+    flowarrow-cloud-tip .tl_set:N = \l__numodel_x_cloud_tl ,
+    start-format        .tl_set:N = \l__numodel_x_startfmt_tl ,
+    blank               .bool_set:N = \l__numodel_x_blank_bool ,
+    blank               .default:n  = true ,
+  }
+
+% A grid position as \mvar reads it; empty for automatic placement.
+\cs_new_protected:Npn \__numodel_grid_normalize:N #1
+  {
+    \tl_replace_all:Nnn #1 { , } { . }
+    \regex_match:nVTF
+      { \A \s* [+\-]? ( \d+ (\.\d*)? | \.\d+ ) \s* \Z } #1
+      {
+        \tl_set:Ne #1 { \fp_eval:n {#1} }
+        \str_if_eq:VnT #1 { -1 } { \tl_clear:N #1 }
+      }
+      { \tl_clear:N #1 }
+  }
+
+% The options #1 as a Lua table in \l__numodel_export_keys_tl.
+\cs_new_protected:Npn \__numodel_export_keys:n #1
+  {
+    \tl_clear:N \l__numodel_x_gridx_tl
+    \tl_clear:N \l__numodel_x_gridy_tl
+    \tl_clear:N \l__numodel_x_alias_tl
+    \tl_clear:N \l__numodel_x_aliasleft_tl
+    \tl_clear:N \l__numodel_x_aliasright_tl
+    \tl_clear:N \l__numodel_x_cloud_tl
+    \tl_clear:N \l__numodel_x_startfmt_tl
+    \bool_set_false:N \l__numodel_x_blank_bool
+    \keys_set_known:nn { numodel / xkeys } {#1}
+    \__numodel_grid_normalize:N \l__numodel_x_gridx_tl
+    \__numodel_grid_normalize:N \l__numodel_x_gridy_tl
+    \tl_set:Ne \l__numodel_export_keys_tl
+      {
+        {
+          gridx = "\lua_escape:e { \tl_to_str:N \l__numodel_x_gridx_tl }",
+          gridy = "\lua_escape:e { \tl_to_str:N \l__numodel_x_gridy_tl }",
+          alias = "\lua_escape:e { \tl_to_str:N \l__numodel_x_alias_tl }",
+          aliasleft = "\lua_escape:e { \tl_to_str:N \l__numodel_x_aliasleft_tl }",
+          aliasright = "\lua_escape:e { \tl_to_str:N \l__numodel_x_aliasright_tl }",
+          ["flowarrow-cloud-tip"] =
+            "\lua_escape:e { \tl_to_str:N \l__numodel_x_cloud_tl }",
+          ["start-format"] =
+            "\lua_escape:e { \tl_to_str:N \l__numodel_x_startfmt_tl }",
+          blank = "\bool_if:NTF \l__numodel_x_blank_bool { true } { false }"
+        }
+      }
+  }
+
+% One logged declaration (nine fields, see "Declaration log").
+\cs_new_protected:Npn \__numodel_export_item:nnnnnnnnn #1#2#3#4#5#6#7#8#9
+  {
+    \__numodel_export_keys:n {#3}
+    \str_case:nn {#1}
+      {
+        { mvar }
+          {
+            % Units of the document's own in the unit (#7).
+            \cs_if_exist:NT \l_siunitx_unit_seq
+              {
+                \tl_map_inline:nn {#7}
+                  {
+                    \tl_if_single_token:nT {##1}
+                      {
+                        \token_if_cs:NT ##1
+                          {
+                            \seq_if_in:NnT \l_siunitx_unit_seq {##1}
+                              {
+                                \seq_if_in:NnF \g__numodel_builtin_units_seq {##1}
+                                  {
+                                    \lua_now:e
+                                      { numodel.export_unit("\cs_to_str:N ##1") }
+                                  }
+                              }
+                          }
+                      }
+                  }
+              }
+            \tl_set:Ne \l__numodel_export_exp_tl {#6}
+            \lua_now:e
+              {
+                numodel.export_mvar(
+                  "\lua_escape:e { \tl_to_str:n {#2} }",
+                  \l__numodel_export_keys_tl,
+                  "\lua_escape:e { \tl_to_str:n {#5} }",
+                  "\lua_escape:e { \tl_to_str:n {#6} }",
+                  "\lua_escape:e { \tl_to_str:N \l__numodel_export_exp_tl }",
+                  "\lua_escape:e { \tl_to_str:n {#7} }",
+                  "\lua_escape:e { \tl_to_str:n {#8} }",
+                  "\lua_escape:e { \tl_to_str:n {#9} }")
+              }
+          }
+        { rule }
+          {
+            \tl_set:Ne \l__numodel_export_exp_tl {#5}
+            \lua_now:e
+              {
+                numodel.export_rule(
+                  "\lua_escape:e { \tl_to_str:n {#2} }",
+                  \str_if_eq:nnTF {#4} { true } { true } { false },
+                  \l__numodel_export_keys_tl,
+                  "\lua_escape:e { \tl_to_str:n {#5} }",
+                  "\lua_escape:e { \tl_to_str:N \l__numodel_export_exp_tl }")
+              }
+          }
+        { text }
+          {
+            \lua_now:e
+              {
+                numodel.export_text(\l__numodel_export_keys_tl,
+                  "\lua_escape:e { \tl_to_str:n {#5} }")
+              }
+          }
+        { stop }
+          {
+            \tl_set:Ne \l__numodel_export_exp_tl {#5}
+            \lua_now:e
+              {
+                numodel.export_stop(
+                  \str_if_eq:nnTF {#4} { true } { true } { false },
+                  \l__numodel_export_keys_tl,
+                  "\lua_escape:e { \tl_to_str:n {#5} }",
+                  "\lua_escape:e { \tl_to_str:N \l__numodel_export_exp_tl }")
+              }
+          }
+      }
+  }
+
+% \mprovideunit{\name}{symbol}: a unit of the document's own, as a model
+% file declares it.  Declared with \DeclareSIUnit only when siunitx does
+% not know \name yet, so that reading a model file changes no unit of
+% the document; when \name exists with another symbol, a warning.
+\msg_new:nnn { numodel } { unit-differs }
+  {
+    The~unit~\tl_to_str:n {#1} already~exists~with~the~symbol~'#2';~
+    the~symbol~'#3'~of~\token_to_str:N \mprovideunit\space is~not~used.
+  }
+\NewDocumentCommand{\mprovideunit}{ m m }
+  {
+    \bool_if:nTF { \cs_if_exist_p:N \l_siunitx_unit_seq }
+      {
+        \seq_if_in:NnTF \l_siunitx_unit_seq {#1}
+          {
+            \__numodel_register_units:n {#1}
+            \tl_set:Ne \l_tmpa_tl
+              {
+                \lua_now:e
+                  {
+                    numodel.unit_conflict("\cs_to_str:N #1",
+                      "\lua_escape:e { \tl_to_str:n {#2} }")
+                  }
+              }
+            \tl_if_empty:NF \l_tmpa_tl
+              {
+                \use:e
+                  {
+                    \msg_warning:nnnnn { numodel } { unit-differs }
+                      { \exp_not:n {#1} } { \l_tmpa_tl } { \exp_not:n {#2} }
+                  }
+              }
+          }
+          { \DeclareSIUnit {#1} {#2} }
+      }
+      { \DeclareSIUnit {#1} {#2} }
+  }
+
+\NewDocumentCommand{\exportmodel}{ O{} m }
+  {
+    \tl_clear:N \l__numodel_cmd_prefix_tl
+    \tl_set_eq:NN \l__numodel_export_dir_tl \g__numodel_export_dir_tl
+    \tl_set:Nn \l__numodel_export_pos_tl { auto }
+    \keys_set:nn { numodel / export } {#1}
+    \__numodel_resolve_eff_prefix:
+    \seq_if_in:NVTF \g_numodel_prefixes_seq \l__numodel_eff_prefix_tl
+      {
+        \tl_set:Nn \l__numodel_export_path_tl {#2}
+        \str_if_in:nnF {#2} { . }
+          { \tl_put_right:Nn \l__numodel_export_path_tl { .tex } }
+        \tl_if_empty:NF \l__numodel_export_dir_tl
+          {
+            \tl_put_left:Ne \l__numodel_export_path_tl
+              { \l__numodel_export_dir_tl / }
+          }
+        \__numodel_with_prefix:Nn \l__numodel_eff_prefix_tl
+          { \__numodel_export: }
+      }
+      {
+        \msg_error:nne { numodel } { export-no-model }
+          { \l__numodel_eff_prefix_tl }
+      }
+  }
+\cs_new_protected:Npn \__numodel_export:
+  {
+    \lua_now:e
+      { numodel.export_begin("\lua_escape:e { \g_numodel_current_prefix_tl }") }
+    \group_begin:
+      % The model's own variables stay as they are when an expression
+      % is expanded; any other macro gives its value.
+      \seq_map_inline:Nn \g_mvar_names_seq
+        { \cs_set:cpe {##1} { \exp_not:N \exp_not:N \exp_not:c {##1} } }
+      \seq_map_inline:cn { \__numodel_log:n { \g_numodel_current_prefix_tl } }
+        { \__numodel_export_item:nnnnnnnnn ##1 }
+    \group_end:
+    \lua_now:e
+      {
+        numodel.tex_export_write(
+          "\lua_escape:e { \l__numodel_export_path_tl }",
+          "\lua_escape:e { \use:c { ver@numodel.sty } }",
+          "\l__numodel_export_pos_tl",
+          "\tl_use:N \g__numodel_diagram_style_tl",
+          \int_use:N \g_numodel_gridmaxx_int)
+      }
+  }
 
 % ====================================================================
 % \textmodel
@@ -3039,13 +3472,24 @@ end
   \tl_clear:N \l__numodel_cmd_prefix_tl
   \tl_clear:N \l__numodel_cmd_engine_tl
   \keys_set:nn { numodel / cmd } {#1}
+  \__numodel_resolve_eff_prefix:
+  % engine: this call, else the model, else the document; maxiter: the
+  % model, else the document.  Recorded for \exportmodel.
   \tl_set:Ne \l__numodel_eff_engine_tl
     {
       \tl_if_empty:NTF \l__numodel_cmd_engine_tl
-        { \tl_use:N \g__numodel_engine_tl }
+        { \__numodel_setting:Vn \l__numodel_eff_prefix_tl { engine } }
         { \tl_use:N \l__numodel_cmd_engine_tl }
     }
-  \__numodel_resolve_eff_prefix:
+  \int_set:Nn \l__numodel_eff_maxiter_int
+    { \__numodel_setting:Vn \l__numodel_eff_prefix_tl { maxiter } }
+  \lua_now:e
+    {
+      numodel.set_computed_with(
+        "\lua_escape:e { \l__numodel_eff_prefix_tl }",
+        "\l__numodel_eff_engine_tl",
+        \int_use:N \l__numodel_eff_maxiter_int)
+    }
   \__numodel_with_prefix:Nn \l__numodel_eff_prefix_tl
     { \__numodel_compute_body: }%
   \__numodel_debug:n{COMPUTE~done}
@@ -3100,7 +3544,7 @@ end
               { \__numodel_exec_rule:nn ##1 }
           }
         \int_compare:nNnT
-          { \g_numodel_steps_int } > { \g_numodel_maxiter_int }
+          { \g_numodel_steps_int } > { \l__numodel_eff_maxiter_int }
           {
             \bool_gset_true:N \g_tmpa_bool
             \msg_warning:nn { numodel } { maxiter }
@@ -3129,7 +3573,7 @@ end
       \tl_set:Ne \l__numodel_engine_expr_tl { \g_numodel_stop_expr_tl }
       \directlua{ numodel.engine_run("\g_numodel_current_prefix_tl",
         "\luaescapestring{ \tl_to_str:N \l__numodel_engine_expr_tl }",
-        \int_use:N \g_numodel_maxiter_int, #1) }
+        \int_use:N \l__numodel_eff_maxiter_int, #1) }
     \group_end:
     \tl_set:Ne \l__numodel_engine_status_tl
       { \directlua{ tex.sprint(-2, numodel.engine_status) } }
@@ -3570,7 +4014,7 @@ end
       { \bool_set_false:N \l_tmpa_bool }
     \bool_if:NT \l_tmpa_bool
       {
-        \int_compare:nNnT { \use:c { #1 gridx } } = { -1 }
+        \fp_compare:nNnT { \use:c { #1 gridx } } = { -1 }
           { \bool_set_false:N \l_tmpa_bool }
       }
     \bool_if:NT \l_tmpa_bool
@@ -4739,7 +5183,7 @@ end
 %
 %    \begin{macrocode}
 %<*EN>
-\ProvidesExplFile{numodel-EN.def}{2026/11/12}{0.13.1}
+\ProvidesExplFile{numodel-EN.def}{2026/11/28}{0.14.0}
   {numodel~keyword~table~--~English~(XMILE)}
 \cs_new:Npn \__numodel_kw_EN_if:           { IF~ }
 \cs_new:Npn \__numodel_kw_EN_then:         { ~THEN~ }
@@ -4784,7 +5228,7 @@ end
 %
 %    \begin{macrocode}
 %<*NL>
-\ProvidesExplFile{numodel-NL.def}{2026/11/12}{0.13.1}
+\ProvidesExplFile{numodel-NL.def}{2026/11/28}{0.14.0}
   {numodel~keyword~table~--~Dutch~(CoachTaal)}
 \cs_new:Npn \__numodel_kw_NL_if:           { Als~ }
 \cs_new:Npn \__numodel_kw_NL_then:         { ~Dan~ }
@@ -4837,7 +5281,7 @@ end
 %
 %    \begin{macrocode}
 %<*FPEVAL>
-\ProvidesExplFile{numodel-FPEVAL.def}{2026/11/12}{0.13.1}
+\ProvidesExplFile{numodel-FPEVAL.def}{2026/11/28}{0.14.0}
   {numodel~keyword~table~--~l3fp~(fpeval)~syntax}
 \cs_new:Npn \__numodel_kw_FPEVAL_if:           { }
 \cs_new:Npn \__numodel_kw_FPEVAL_then:         { ~?~ }

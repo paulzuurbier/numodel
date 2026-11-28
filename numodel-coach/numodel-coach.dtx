@@ -29,7 +29,7 @@
 %
 %    \begin{macrocode}
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesExplPackage{numodel-coach}{2026/11/12}{0.13.1}
+\ProvidesExplPackage{numodel-coach}{2026/11/28}{0.14.0}
   {Export numodel models to CMA Coach 7}
 
 \sys_if_engine_luatex:F
@@ -156,58 +156,16 @@
 %
 % \subsection{Instruction text}
 %
-% The environment \texttt{coachinstruction} defines the instruction text
-% of a model (current prefix or \texttt{prefix=}); it typesets nothing.
-% \cs{coachinstructiontext} shows it in the PDF, wherever and as often
-% as wanted, and \cs{coachmodel} writes it to Coach's instruction window
-% (converted to HTML by numodelcoach.instruction_html).  One source, two
-% outputs.  The body is kept twice: as tokens for the PDF, and
-% detokenized for the conversion.  One instruction per model: a second
-% definition replaces the first with a warning, as \cs{mvar} does.
+% The instruction text belongs to numodel (environment
+% \texttt{modelinstruction} and \cs{modelinstructiontext}), so that
+% other exporters can use it too; \cs{coachmodel} writes it to Coach's
+% instruction window (converted to HTML by numodelcoach.instruction_html).
+% The former names remain as aliases, so existing material keeps
+% working.
 %
 %    \begin{macrocode}
-\msg_new:nnn { numodel-coach } { instruction-redefined }
-  { The~instruction~text~of~model~'#1'~is~being~redefined. }
-\msg_new:nnn { numodel-coach } { no-instruction }
-  { Model~'#1'~has~no~instruction~text~(coachinstruction). }
-
-\keys_define:nn { numodel-coach / instruction }
-  { prefix .tl_set:N = \l__numodelcoach_prefix_tl }
-
-\NewDocumentEnvironment { coachinstruction } { O{} +b }
-  {
-    \tl_set_eq:NN \l__numodelcoach_prefix_tl \g_numodel_current_prefix_tl
-    \keys_set:nn { numodel-coach / instruction } {#1}
-    \tl_if_exist:cTF
-      { g__numodelcoach_instruction_ \l__numodelcoach_prefix_tl _tl }
-      {
-        \msg_warning:nne { numodel-coach } { instruction-redefined }
-          { \l__numodelcoach_prefix_tl }
-      }
-      { \tl_new:c { g__numodelcoach_instruction_ \l__numodelcoach_prefix_tl _tl } }
-    \tl_gset:cn
-      { g__numodelcoach_instruction_ \l__numodelcoach_prefix_tl _tl } {#2}
-    \lua_now:e
-      {
-        numodelcoach.set_instruction(
-          "\lua_escape:e { \l__numodelcoach_prefix_tl }",
-          "\lua_escape:e { \detokenize {#2} }")
-      }
-  }
-  { }
-
-\NewDocumentCommand \coachinstructiontext { O{} }
-  {
-    \tl_set_eq:NN \l__numodelcoach_prefix_tl \g_numodel_current_prefix_tl
-    \keys_set:nn { numodel-coach / instruction } {#1}
-    \tl_if_exist:cTF
-      { g__numodelcoach_instruction_ \l__numodelcoach_prefix_tl _tl }
-      { \tl_use:c { g__numodelcoach_instruction_ \l__numodelcoach_prefix_tl _tl } }
-      {
-        \msg_warning:nne { numodel-coach } { no-instruction }
-          { \l__numodelcoach_prefix_tl }
-      }
-  }
+\NewEnvironmentCopy { coachinstruction } { modelinstruction }
+\NewCommandCopy \coachinstructiontext \modelinstructiontext
 %    \end{macrocode}
 %
 %    \begin{macrocode}

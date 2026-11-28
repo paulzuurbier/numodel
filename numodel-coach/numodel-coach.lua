@@ -1,6 +1,6 @@
 -- ====================================================================
 -- numodel-coach.lua --- write numodel models as CMA Coach 7 files
--- numodel-coach.lua  v0.13.1  2026/11/12
+-- numodel-coach.lua  v0.14.0  2026/11/28
 -- ====================================================================
 --
 -- Copyright (C) 2026 Paul Zuurbier <mail@paulzuurbier.nl>
@@ -496,12 +496,11 @@ function C.instruction_html(src, decimal, warn)
     return { html = html, text = (text:gsub("\n+$", "")) }
 end
 
--- Instructions stored per model prefix by the coachinstruction
--- environment, used by the next \coachmodel for that prefix.
-C.instructions = {}
-
+-- The instruction text of a model lives in numodel (modelinstruction,
+-- alias coachinstruction).  set_instruction stays for callers of the
+-- former API.
 function C.set_instruction(p, src)
-    C.instructions[p] = src
+    numodel.set_instruction(p, src)
 end
 
 -- --- building an activity ---------------------------------------------
@@ -888,8 +887,15 @@ function C.graphic_xml(p, r, g, opts, note)
             -- its own goes to the row above when that cell is free, else
             -- half a row up.
             if tight and L.role and L.role:find("valve") then
-                local up = string.format("%d,%d", L.gridx, L.gridy + 1)
-                o.y = o.y - ((M.occupied or {})[up] and 45 or 90)
+                local taken = false
+                for _, x in ipairs(numodel.grid_cells(L.gridx)) do
+                    for _, y in ipairs(numodel.grid_cells(L.gridy + 1)) do
+                        if (M.occupied or {})[string.format("%d,%d", x, y)] then
+                            taken = true
+                        end
+                    end
+                end
+                o.y = o.y - (taken and 45 or 90)
             end
             if kind[n] == "Constant" or kind[n] == "State" then
                 o.expr = blank_start(n) and "" or
@@ -1157,14 +1163,14 @@ function C.from_model(p, opts)
         end
     end
     local instruction
-    if C.instructions[p] then
-        instruction = C.instruction_html(C.instructions[p], ",",
+    if numodel.get_instruction(p) then
+        instruction = C.instruction_html(numodel.get_instruction(p), ",",
             function(w) W[#W + 1] = w end)
     end
     local data = C.build({
         body = r.body, init = r.init, variables = vars,
         iterations = g.maxiter, allow_switch = opts.allow_switch,
-        degrees = numodel.settings.angles == "degrees",
+        degrees = numodel.model_setting(p, "angles") == "degrees",
         instruction = instruction, graphic_xml = graphic_xml,
     })
     return data, W

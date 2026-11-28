@@ -12,3 +12,5 @@ program:
   stop: \ballY <= 2
 stop=\ballY <= 2
 maxiter=20000
+angles=radians
+engine=lua

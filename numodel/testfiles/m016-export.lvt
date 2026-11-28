@@ -1,0 +1,254 @@
+% Regression test: \exportmodel writes one model as a file of numodel
+% commands, which \input reads back.
+% * a plain model with settings per model (\newmodelprefix[...]);
+% * options: gridx/gridy, alias/aliasleft/aliasright, start-format,
+%   flowarrow-cloud-tip, blank; \mrule*, \mruletext, \mstop*; the
+%   instruction text (modelinstruction);
+% * a chain \copymodel + \mrule[replace] + before= + \mremoverule, with
+%   TeX macros that are no model variable (written as their value, with
+%   a warning; dump_model, which shows the rules as typed, is therefore
+%   not compared for this model);
+% * a closed loop of a named and an unnamed between-flow;
+% * round trip: the file is read back under another prefix and written
+%   again: the same file, the same numodel.dump_model, and the same
+%   numodel.dump_layout in the styles tight and edu;
+% * positions=fixed: read back, the same dump_layout as the original,
+%   in the style of the document (tight, and edu);
+% * units of the document's own (\DeclareSIUnit): written as
+%   \mprovideunit, which declares a unit only when it does not exist
+%   yet (a different symbol warns); a compound unit warns;
+% * modelinstruction and \modelinstructiontext.
+\input{regression-test.tex}
+\documentclass{article}
+\usepackage[syntax=NL]{numodel}
+\DeclareSIUnit{\animals}{animals}
+\DeclareSIUnit{\kmh}{\km\per\hour}
+% \@percentchar: a % for the Lua patterns (a bare % starts a TeX comment).
+\makeatletter
+\directlua{
+  function rt_read(n)
+    local f = io.open(n, "rb"); if not f then return nil end
+    local s = f:read("a"); f:close(); return s
+  end
+  function rt_write(n, s)
+    local f = io.open(n, "wb"); f:write(s); f:close()
+  end
+  function rt_show(n)
+    texio.write_nl("--- " .. n)
+    for l in rt_read(n):gmatch("[^\string\n]*") do
+      % the version changes with every release
+      l = l:gsub("\@percentchar(numodel v[^)]*\@percentchar)", "(numodel v<version>)")
+      texio.write_nl(l)
+    end
+  end
+  function rt_rename(s, from, to, shorts)
+    s = s:gsub("(\string\\newmodelprefix\@percentchar b[]){" .. from .. "}",
+      "\@percentchar 1{" .. to .. "}")
+    s = s:gsub("prefix=" .. from .. "\string\n", "prefix=" .. to .. "\string\n")
+    for _, short in ipairs(shorts) do
+      s = s:gsub("\@percentchar f[\@percentchar w]" .. from .. short
+        .. "\@percentchar f[\@percentchar A]",
+        to .. short)
+    end
+    return s
+  end
+  function rt_shorts(p)
+    local out = {}
+    for _, n in ipairs(numodel.models[p].varlist) do
+      out[\string#out + 1] = n:sub(\string#p + 1)
+    end
+    table.sort(out, function(a, b) return \string#a > \string#b end)
+    return out
+  end
+  rt_model = true
+  function rt_dumps(p, styles)
+    local out = { rt_model and numodel.dump_model(p) or "" }
+    for _, st in ipairs(styles) do
+      numodel.compute_layout(p, st, 0)
+      out[\string#out + 1] = "layout " .. st .. ": " .. numodel.dump_layout(p)
+    end
+    return table.concat(out, "\string\n")
+  end
+  function rt_compare(what, a, b)
+    if a == b then
+      texio.write_nl(what .. ": identical")
+      return
+    end
+    texio.write_nl(what .. ": DIFFERENT")
+    local la, lb = {}, {}
+    for l in (a .. "\string\n"):gmatch("(.-)\string\n") do la[\string#la + 1] = l end
+    for l in (b .. "\string\n"):gmatch("(.-)\string\n") do lb[\string#lb + 1] = l end
+    for i = 1, math.max(\string#la, \string#lb) do
+      if la[i] ~= lb[i] then
+        texio.write_nl("  " .. tostring(la[i]))
+        texio.write_nl("  " .. tostring(lb[i]))
+      end
+    end
+  end
+}
+\makeatother
+% \roundtrip{model}{other prefix}{file}{styles}: read the exported
+% file back under the other prefix, compute it, export it again and
+% compare file and dumps.
+\newcommand\roundtrip[4]{%
+  \directlua{
+    rt_shorts_now = rt_shorts("#1")
+    rt_write("#3-in.tex", rt_rename(rt_read("#3.tex"), "#1", "#2", rt_shorts_now))}%
+  \input{#3-in}%
+  \computemodel[prefix=#2]%
+  \exportmodel[prefix=#2]{#3-again}%
+  \directlua{
+    rt_compare("file #3", rt_read("#3.tex"),
+      rt_rename(rt_read("#3-again.tex"), "#2", "#1", rt_shorts_now))
+    rt_compare("dumps #3", rt_dumps("#1", {#4}),
+      rt_rename(rt_dumps("#2", {#4}), "#2", "#1", rt_shorts_now))}}
+% \fixedtrip{model}{other prefix}{file}{style}: the file was written with
+% positions=fixed; read back, its layout equals the original's.
+\newcommand\fixedtrip[4]{%
+  \directlua{
+    rt_shorts_now = rt_shorts("#1")
+    rt_write("#3-in.tex", rt_rename(rt_read("#3.tex"), "#1", "#2", rt_shorts_now))}%
+  \input{#3-in}%
+  \exportmodel[prefix=#2]{#3-again}%
+  \directlua{
+    rt_compare("file #3 written again", rt_read("#3.tex"),
+      rt_rename(rt_read("#3-again.tex"), "#2", "#1", rt_shorts_now))
+    numodel.compute_layout("#1", "#4", 0)
+    local a = numodel.dump_layout("#1")
+    numodel.compute_layout("#2", "#4", 0)
+    rt_compare("layout #3 (#4)", a,
+      rt_rename(numodel.dump_layout("#2"), "#2", "#1", rt_shorts_now))}}
+\begin{document}
+\START
+\OMIT
+\newmodelprefix[angles=degrees, maxiter=5000]{ball}
+\mvar{T}{t}{0}{\s}{2}{systeem}
+\mvar{Dt}{dt}{0.1}{\s}{2}{systeem}
+\mvar{V}{v}{0}{\m\per\s}{2}{voorraad}
+\mvar{Y}{y}{100}{\m}{3}{voorraad}
+\mvar{G}{g}{-9.81}{\m\per\s\squared}{3}{constante}
+\mvar{A}{a}{}{\m\per\s\squared}{3}{hulp}
+\mrule{A}{\ballG * cosd(0)}
+\mrule{V}{\ballV + \ballA * \ballDt}
+\mrule{Y}{\ballY + \ballV * \ballDt}
+\mrule{T}{\ballT + \ballDt}
+\mstop{\ballY <= 0}
+\computemodel
+\TIMO
+\TYPE{=== A plain model, with settings of its own ===}
+\exportmodel{ball}
+\directlua{rt_show("ball.tex")}
+\roundtrip{ball}{rtball}{ball}{"tight", "edu"}
+\OMIT
+\newmodelprefix{sjab}
+\mvar{T}{t}{0}{\s}{2}{system}
+\mvar{Dt}{\Delta t}{0.05}{\s}{2}{system}
+\mvar[gridx=1, gridy=0, start-format=input, blank]{X}{x}{3000}{\m}{3}{stock}
+\mvar[alias={x \text{?}}, flowarrow-cloud-tip=true]{V}{v}{2*3}{\m\per\s}{2}{stock}
+\mvar[aliasleft=k_1, aliasright=\cdots]{K}{k}{0.24}{\kg\per\m}{2}{constant}
+\mrule[blank]{V}{\sjabV - \sjabK * \sjabV * \sjabDt}
+\mrule*[aliasleft=x_n]{X}{\sjabV > 0 ? \sjabX + \sjabV * \sjabDt : \sjabX}
+\mruletext{\text{(einde)}}
+\mrule{T}{\sjabT + \sjabDt}
+\mstop*[alias={\text{stop}}]{\sjabT >= 2}
+\begin{modelinstruction}
+Een bal valt van \qty{100}{\m}. Neem $g = 9{,}81$.
+
+Opdrachten: bereken de \textbf{eindsnelheid}.
+\end{modelinstruction}
+\computemodel
+\TIMO
+\TYPE{=== Options, a conditional rule, free text, the instruction text ===}
+\exportmodel[dir=out]{sjab}
+\directlua{rt_show("out/sjab.tex")}
+\roundtrip{sjab}{rtsjab}{out/sjab}{"tight", "edu"}
+\OMIT
+\edef\kwaarde{0.5}
+\copymodel[V=4, blank={X}]{sjab}{kopie}
+\mrule[replace]{V}{\kopieV - \kwaarde * \kopieV * \kopieDt}
+\mrule[before=T]{K}{\kopieK + \fpeval{2*3} * \kopieDt}
+\mremoverule{X}
+\computemodel
+\TIMO
+\TYPE{=== A copy, changed: written out; a macro becomes its value ===}
+\exportmodel{kopie}
+\directlua{rt_show("kopie.tex")}
+% dump_model shows the rules as typed: there the macros, in the file
+% their values.  So only the file and the layout.
+\directlua{rt_model = false}
+\roundtrip{kopie}{rtkopie}{kopie}{"tight", "edu"}
+\directlua{rt_model = true}
+\OMIT
+\newmodelprefix{loop}
+\mvar{T}{t}{0}{\s}{2}{system}
+\mvar{Dt}{dt}{0.1}{\s}{2}{system}
+\mvar{A}{V_A}{100}{\litre}{3}{stock}
+\mvar{B}{V_B}{0}{\litre}{3}{stock}
+\mvar{P}{P}{}{\litre\per\s}{3}{aux}
+\mvar{K}{k}{0.1}{\per\s}{2}{constant}
+\mvar{H}{h}{}{\litre}{3}{aux}
+\mrule{P}{\loopK * \loopA}
+\mrule{H}{\loopA + \loopB}
+\mrule{A}{\loopA - \loopP * \loopDt + \loopK * \loopB * \loopDt}
+\mrule{B}{\loopB + \loopP * \loopDt - \loopK * \loopB * \loopDt}
+\mrule{T}{\loopT + \loopDt}
+\mstop{\loopT >= 1}
+\computemodel
+\TIMO
+\TYPE{=== A closed loop ===}
+\exportmodel{loop}
+\directlua{rt_show("loop.tex")}
+\roundtrip{loop}{rtloop}{loop}{"tight", "edu"}
+\OMIT
+\newmodelprefix{pop}
+\mvar{T}{t}{0}{\s}{2}{system}
+\mvar{Dt}{dt}{1}{\s}{2}{system}
+\mvar{N}{N}{10}{\animals}{2}{stock}
+\mvar{G}{g}{0.1}{\per\s}{2}{constant}
+\mvar{V}{v}{30}{\kmh}{2}{constant}
+\mvar{W}{W}{}{\animals\per\s}{2}{aux}
+\mrule{W}{\popG * \popN}
+\mrule{N}{\popN + \popW * \popDt}
+\mrule{T}{\popT + \popDt}
+\mstop{\popT >= 3}
+\computemodel
+\TIMO
+\TYPE{=== Units of the document's own: \string\mprovideunit\space ===}
+\exportmodel{pop}
+\directlua{rt_show("pop.tex")}
+\roundtrip{pop}{rtpop}{pop}{"tight"}
+\TYPE{=== \string\mprovideunit: a new unit is declared, an existing one kept ===}
+\mprovideunit{\fietsen}{fietsen}
+\ExplSyntaxOn
+\seq_if_in:NnTF \l_siunitx_unit_seq { \fietsen }
+  { \TYPE { declared } } { \TYPE { not~declared } }
+\ExplSyntaxOff
+\mprovideunit{\animals}{dieren}
+\mprovideunit{\animals}{animals}
+\TYPE{=== positions=fixed (tight) ===}
+\exportmodel[prefix=ball, positions=fixed]{ball-fixed}
+\directlua{rt_show("ball-fixed.tex")}
+\fixedtrip{ball}{fxball}{ball-fixed}{tight}
+\exportmodel[prefix=loop, positions=fixed]{loop-fixed}
+\directlua{rt_show("loop-fixed.tex")}
+\fixedtrip{loop}{fxloop}{loop-fixed}{tight}
+\TYPE{=== positions=fixed (edu) ===}
+\numodelsetup{diagram-style=edu}
+\exportmodel[prefix=loop, positions=fixed]{loop-edu}
+\directlua{rt_show("loop-edu.tex")}
+\fixedtrip{loop}{fxloopedu}{loop-edu}{edu}
+\numodelsetup{diagram-style=tight}
+\TYPE{=== modelinstruction ===}
+\OMIT
+\setbox1=\vbox{\hsize=30em \modelinstructiontext[prefix=sjab]}
+\TIMO
+\TYPE{\ifdim\ht1>10pt typeset\else empty\fi}
+\TYPE{=== A redefinition warns, a model without one too ===}
+\begin{modelinstruction}[prefix=sjab]
+Nieuwe tekst.
+\end{modelinstruction}
+\setbox2=\vbox{\modelinstructiontext[prefix=ball]}
+\TYPE{=== Errors ===}
+\exportmodel[prefix=geen]{geen}
+\TYPE{=== End ===}
+\end{document}

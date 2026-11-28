@@ -167,18 +167,20 @@ it from the new value, so the two can differ slightly.
 
 \section{Instruction text}
 
-\DescribeEnv{coachinstruction}
-The environment \texttt{coachinstruction}\oarg{prefix=\meta{prefix}}
-defines the instruction text of a model (by default the current one).
-It typesets nothing.
+\DescribeEnv{modelinstruction}
+The instruction text belongs to \textsf{numodel}: the environment
+\texttt{modelinstruction}\oarg{prefix=\meta{prefix}} defines the
+instruction text of a model (by default the current one). It typesets
+nothing. The former names \texttt{coachinstruction} and
+\cs{coachinstructiontext} remain as aliases.
 
-\DescribeMacro{\coachinstructiontext}
-\cs{coachinstructiontext}\oarg{prefix=\meta{prefix}} typesets that text
+\DescribeMacro{\modelinstructiontext}
+\cs{modelinstructiontext}\oarg{prefix=\meta{prefix}} typesets that text
 in the PDF, wherever you want it and as often as you like (or not at
 all), and \cs{coachmodel} writes it to Coach's instruction window. The
 PDF and Coach thus share one source:
 \begin{verbatim}
-\begin{coachinstruction}
+\begin{modelinstruction}
 Een bal valt vanuit rust van \qty{100}{\m}. Neem
 $g = \qty{9.81}{\m\per\s\squared}$.
 
@@ -186,14 +188,14 @@ Opdrachten:
 \begin{enumerate}
   \item Bereken de \textbf{eindsnelheid} $v_{\text{eind}}$.
 \end{enumerate}
-\end{coachinstruction}
+\end{modelinstruction}
 
-\coachinstructiontext   % the text in the PDF
+\modelinstructiontext   % the text in the PDF
 \coachmodel{vrije-val}  % the same text in Coach
 \end{verbatim}
-A model has one instruction text: a second \texttt{coachinstruction}
+A model has one instruction text: a second \texttt{modelinstruction}
 for the same model replaces the first, with a warning. The text is
-typeset where \cs{coachinstructiontext} stands, so anything in it that
+typeset where \cs{modelinstructiontext} stands, so anything in it that
 depends on its position (a counter, say) takes its value there.
 
 Coach shows HTML in its instruction window; the body is converted

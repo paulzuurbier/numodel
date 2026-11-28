@@ -151,7 +151,7 @@ local function list_tests()
     local found = {}
     -- texlua has lfs sometimes; fall back to a hard-coded ordered list.
     local known = { "flow", "layout", "causals", "edge_cases", "wrap",
-        "placement",
+        "placement", "engine",
                     "model_api", "plaintext", "coords" }
     for _, topic in ipairs(known) do
         if (not filter) or filter == topic then

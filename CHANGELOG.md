@@ -11,6 +11,79 @@ and the bundle adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.14.0] — 2026-11-28
+
+A model can be written to a file of its own with `\exportmodel` and
+read back with `\input`, in a format specified in the manual, for
+programs that edit numodel models. Models get settings of their own,
+the instruction text moves into numodel, and positions in the diagram
+need not be whole numbers. One change in behaviour, a correction:
+`engine=lua` no longer computes whole numbers as integers that wrap
+around.
+
+### numodel
+
+#### Added
+- `\exportmodel[prefix=, dir=, positions=auto|fixed]{name}` writes one
+  model to `name.tex` as a file of numodel commands, which `\input`
+  reads back: format version 1, specified in the manual (section "Model
+  files"). The model is written out, after `\copymodel`, `[replace]`,
+  `before=`/`after=` and `\mremoverule`; deterministic, UTF-8, LF. A
+  TeX macro that is no model variable is written as its value, with a
+  warning. `positions=fixed` writes the position of every drawn
+  variable; read back, the diagram is the same. New `\numodelsetup` key
+  `dir`. Regression test `m016-export`.
+- Units of the document's own (`\DeclareSIUnit` after numodel is
+  loaded) go into the model file as `\mprovideunit{\unit}{symbol}`,
+  which declares the unit only when the document does not know it yet
+  (another symbol: a warning, the document's unit is kept). A compound
+  unit is written as its symbol, with a warning.
+- Settings per model: `\newmodelprefix[angles=..., engine=...,
+  maxiter=...]{p}`. They win over the document setting for that model;
+  `\copymodel` passes them on.
+- The instruction text moves from numodel-coach to numodel: environment
+  `modelinstruction` and `\modelinstructiontext`, with the same keys and
+  behaviour.
+- `gridx` and `gridy` of `\mvar` accept a position that is not a whole
+  number: `gridx=1.5` puts a variable between two columns. It is drawn
+  exactly there; for the automatic layout it takes the nearest column,
+  or both neighbouring columns from a quarter to three quarters. A
+  decimal comma (`gridx={1,5}`) is read as a point.
+
+#### Changed
+- `numodel.dump_model` ends with the lines `angles=` and `engine=`, and
+  shows the `maxiter` of the model. `numodel.dump_layout` gives a fixed
+  variable the role of its type (`stock`, `aux`, `constant`), as an
+  automatic one has.
+- A fixed layout gives what the automatic layout gives: a between-flow
+  back from a fixed stock to one on its left is a return flow (valve on
+  the row above), a shared valve goes with its primary stock, and an
+  unnamed outflow valve comes after a named one, also for fixed stocks.
+
+#### Fixed
+- `engine=lua` computed whole numbers as Lua integers, which wrap around
+  without a warning: `N := N*2` from a start value of 1 was 0 after 64
+  steps, and `fact(21)` was negative. Every number, start value and
+  function result is now a float, as in l3fp. Lua test `engine`.
+- A position that was not a whole number stopped the compilation with
+  "Missing = inserted for \ifnum". Something that is not a number at all
+  (`gridx=abc`) is now an error of numodel, and the variable is placed
+  automatically.
+
+### numodel-coach
+
+#### Changed
+- The instruction text comes from numodel's `modelinstruction`;
+  `coachinstruction` and `\coachinstructiontext` remain as aliases, so
+  existing material keeps working. A warning about the instruction text
+  now comes from numodel.
+- The angle unit of the Coach file follows the model's own `angles`
+  (`\newmodelprefix[angles=...]`), else the document setting.
+
+### numodel-plot
+
+Version-sync release; no functional changes.
+
 ## [0.13.1] — 2026-11-12
 
 A review of the whole bundle. Three changes in behaviour, all of them

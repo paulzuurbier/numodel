@@ -517,6 +517,13 @@ occupied cell, a fixed variable does not count in $c$ or~$a$, and with
 columns next to it, on its own row; for a stock in column~0 the whole
 diagram moves one column to the right.
 
+A position need not be a whole number: |gridx=1.5| puts a variable
+exactly between columns 1 and~2, for instance centred above two
+variables next to each other.  The variable is drawn where you put it.  For the automatic
+elements it takes column~1 up to |1.25|, columns 1 and~2 from |1.25| to
+|1.75|, and column~2 from |1.75| (and the same for rows), so they keep
+at least three quarters of a column away.
+
 \subsubsection{Controlling the layout with the order of the
 \texttt{\textbackslash mvar} lines}\label{sec:order}
 
@@ -741,7 +748,7 @@ The same keys can also be passed as package options:
   The setting affects display only; the expression syntax in
   |\mrule| bodies is always |\fp_eval|-compatible.
 \item[\texttt{maxiter}] Safety limit on the number of |\computemodel|
-  iterations (default 20\,000).  When reached, the simulation
+  iterations (default 20\,000; per model: |\newmodelprefix[maxiter=...]|).  When reached, the simulation
   stops with a warning to check the stop condition; the series up to
   that point are kept.  \textsf{numodel-coach} uses it as Coach's
   number of iterations.
@@ -828,6 +835,9 @@ The same keys can also be passed as package options:
   |table-style={columns={c,colsep=8pt}, rows={rowsep=5pt}}|.  A table's
   own |table={...}| comes after it.  A macro holding the options may be
   given.
+\item[\texttt{dir}] Directory that |\exportmodel| writes to, relative
+  to the working directory (default empty: the working directory
+  itself); created when it does not exist.  See Section~\ref{sec:files}.
 \item[\texttt{debug}] |true| writes |numodel|'s trace output (how
   variables, rules and tables are built) to the log; default |false|.
   Only useful when reporting a problem with |numodel| itself.
@@ -983,8 +993,9 @@ Optional \meta{keys}:
 \item[\texttt{prefix}] Override the current prefix for this single
   call.
 \item[\texttt{gridx}, \texttt{gridy}] Manual placement in the
-  |\graphicmodel| grid; integers, $-1$ leaves the slot to
-  auto-layout (default).
+  |\graphicmodel| grid: a number of columns or rows, not necessarily
+  whole (|1.5|, or |{1,5}| with a decimal comma); $-1$ leaves the slot
+  to auto-layout (default).  See Section~\ref{sec:placement}.
 \item[\texttt{alias}] Math-mode token list that replaces the
   entire \emph{initial values} cell.
 \item[\texttt{aliasleft}, \texttt{aliasright}] Replace just the
@@ -1600,10 +1611,21 @@ Applied to the |ball| model:
 
 \DescribeMacro{\newmodelprefix}
 Creates a new model namespace and switches to it.  Signature:
-|\newmodelprefix{<name>}|.  Subsequent |\mvar| / |\mrule| / |\mstop|
-calls bind to this prefix.  All generated accessors are prefixed
-(so |\mvar{Y}{y}{...}{...}{...}{...}| under prefix |ball| produces
-|\ballY|, |\ballYtext|, etc.).
+|\newmodelprefix[<settings>]{<name>}|.  Subsequent |\mvar| / |\mrule| /
+|\mstop| calls bind to this prefix.  All generated accessors are
+prefixed (so |\mvar{Y}{y}{...}{...}{...}{...}| under prefix |ball|
+produces |\ballY|, |\ballYtext|, etc.).
+
+The optional \meta{settings} belong to this model only and win over
+the document setting of |\numodelsetup|: |angles| (|radians| or
+|degrees|), |engine| (|lua|, |fpeval| or |compare|) and |maxiter|, with
+the meaning of Section~\ref{sec:cfg}.  For example
+|\newmodelprefix[angles=degrees, maxiter=5000]{kogel}|.  A model file
+(Section~\ref{sec:files}) uses them, so that reading it with |\input|
+changes no other model.  |engine| given to |\computemodel| still wins
+for that one computation.  |\copymodel| passes the settings on to the
+copy.  The text of a rule is fixed when the rule is declared, with the
+|angles| of its model.
 
 \DescribeMacro{\switchmodelprefix}
 Switches to a previously created prefix.  Useful when a document
@@ -1873,9 +1895,10 @@ current model, so the ordinary commands, with the copy's names, change
 it further.  Keys: \meta{Name}|=|\meta{value} sets a start value;
 |blank={|\meta{Name}|,...}| gives the rules for these targets the
 |blank| key (Section~\ref{sec:blanks}).  The copy is a snapshot: later
-changes to \meta{source} do not reach it.  Not copied: computed
-results (call |\computemodel|), diagrams, and \textsf{numodel-coach}'s
-instruction text.
+changes to \meta{source} do not reach it.  The settings of the model
+(|\newmodelprefix[...]|) are copied.  Not copied: computed results
+(call |\computemodel|), diagrams, and the instruction text
+(Section~\ref{sec:files}).
 \begin{quote}
 \begin{verbatim}
 \copymodel[Dt=0.5]{fall}{fallhalf}           % another time step
@@ -1901,6 +1924,117 @@ has a pitfall: |\csname| is expanded when the rule is declared, so
 |\textmodel| shows the numbers instead of the names ($t = 50 + 0{,}1$)
 and \textsf{numodel-coach} reports unknown variables.  Declare one
 model in full and copy it.
+
+\section{Model files}\label{sec:files}
+
+A model can be written to a file of its own, in a strict subset of
+\textsf{numodel}'s commands, and read back into a document with
+|\input|.  The file holds exactly one model, written out: the result of
+any |\copymodel|, |[replace]|, |before=|/|after=| and |\mremoverule|,
+not the steps.  Other programs can read and write the same files; the
+format is specified below.
+
+\DescribeMacro{\exportmodel}
+|\exportmodel[<keys>]{<name>}| writes the current model, or the one
+given by |prefix=|, to \meta{dir}/\meta{name}|.tex| (no extension is
+added when \meta{name} has one).  Keys:
+\begin{description}
+\item[\texttt{prefix}] the model to write.
+\item[\texttt{dir}] the directory, relative to the working directory;
+  default the |dir| setting of |\numodelsetup| (empty: the working
+  directory).  Created when it does not exist.
+\item[\texttt{positions}] |auto| (default): only the |gridx|/|gridy|
+  given in the document.  |fixed|: the position of every variable that
+  |\graphicmodel| draws, as the layout of the document places it
+  (its |diagram-style| and |gridmaxx|).  Read back, such a file gives
+  the same diagram, whatever changes in the automatic layout later.
+\end{description}
+A TeX macro in an expression that is no variable of the model (a value
+made with |\edef|, |\fpeval{...}|) is written as the value the model
+computes with, and |\exportmodel| warns, naming the macro.
+
+\DescribeMacro{\mprovideunit}
+A unit of the document's own, declared with siunitx's |\DeclareSIUnit|
+after \textsf{numodel} is loaded, is written to the model file as
+|\mprovideunit{<\unit>}{<symbol>}|.  It declares the unit only when the
+document does not know it yet, so reading a model file changes no
+unit of the document; when the unit exists with another symbol it
+warns and keeps the document's.  The symbol is what siunitx typesets
+(|animals| for |\DeclareSIUnit{\animals}{animals}|).  A compound unit
+such as |\DeclareSIUnit{\kmh}{\km\per\hour}| is written as its symbol
+(|km/h|), with a warning: read back, it is one symbol, no longer
+composed of |\km| and |\hour|.
+
+\DescribeEnv{modelinstruction}
+\DescribeMacro{\modelinstructiontext}
+The environment |modelinstruction|\oarg{prefix=\meta{prefix}} defines
+the instruction text of a model (by default the current one); it
+typesets nothing.  |\modelinstructiontext|\oarg{prefix=\meta{prefix}}
+typesets it, wherever and as often as wanted.  |\exportmodel| writes it
+to the model file, \textsf{numodel-coach} to Coach's instruction
+window.  A model has one instruction text: a second one replaces the
+first, with a warning.  |\copymodel| does not copy it.
+\textsf{numodel-coach} keeps the former names |coachinstruction| and
+|\coachinstructiontext| as aliases.
+
+\subsection{The file format}
+
+Format version~1.  The file is UTF-8 with LF line ends, one command per
+line, and deterministic: the same model gives the same bytes.  It
+contains, in this order:
+\begin{enumerate}
+\item A header line
+  |% numodel-model 1 (numodel v|\meta{version}|)|, where |1| is the
+  format version and \meta{version} the version of \textsf{numodel}
+  that wrote the file.
+\item |\newmodelprefix[angles=|\meta{a}|, engine=|\meta{e}|, maxiter=|\meta{n}|]{|\meta{prefix}|}|,
+  always with these three settings, in this order: the settings the
+  model was computed with (the last |\computemodel|), else the
+  settings in force.
+\item For every unit of the document's own that a variable uses, in
+  the order of first use: |\mprovideunit{\|\meta{unit}|}{|\meta{symbol}|}|.
+\item Every variable, in the order of declaration:
+  |\mvar[<options>]{<Name>}{<text>}{<start>}{<unit>}{<sig>}{<type>}|.
+  The start value is empty for a variable without one.  The type is
+  written as typed (|voorraad| stays |voorraad|).
+\item The program, in its order: |\mrule[<options>]{<Name>}{<expression>}|
+  (|\mrule*| for the multi-line form), |\mruletext{<text>}| and
+  |\mstop[<options>]{<condition>}| (|\mstop*|).
+\item Optionally the instruction text:
+  |\begin{modelinstruction}|, the text with paragraphs separated by an
+  empty line, |\end{modelinstruction}|, each on lines of their own.
+\end{enumerate}
+Options are written only when they differ from the default, in this
+order, separated by |, |:
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Command & Options \\
+\midrule
+|\mvar| & |gridx=|\meta{n}, |gridy=|\meta{n}, |alias={...}|,
+  |aliasleft={...}|, |aliasright={...}|, \\
+  & |flowarrow-cloud-tip=|\meta{true/false},
+  |start-format=|\meta{rounded/input}, |blank| \\
+|\mrule| & |blank|, |alias={...}|, |aliasleft={...}|, |aliasright={...}| \\
+|\mstop| & |blank|, |alias={...}| \\
+\bottomrule
+\end{tabular}
+\end{center}
+Positions are numbers (Section~\ref{sec:placement}); with
+|positions=auto| a |gridy| without |gridx| is not written.  No other
+command appears: no |\copymodel|, no position keys (|before|, |after|,
+|add|, |replace|), no |\mremoverule|, no |\numodelsetup|, no
+|\DeclareSIUnit|, and no TeX macro other than the model's variables in
+an expression.  A unit is a siunitx unit (|\m\per\s|) or one declared
+by an |\mprovideunit| line of the file.
+
+Arguments are written as they were typed, as TeX reads them back:
+TeX drops the space after a control word, so the writer puts one back
+before an operator or a letter (|\ballV + \ballA * \ballDt|, |\Delta t|)
+and leaves it out before another control sequence, a brace, bracket,
+parenthesis, |^|, |_| or comma (|\m\per\s|, |\text{?}|).  Expressions
+refer to variables as |\|\meta{prefix}\meta{Name}.  Reading a file back
+and writing it again gives the same file.
 
 \section{Requirements}
 

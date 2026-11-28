@@ -15,6 +15,8 @@ program:
   stop: \ballY <= 2
 stop=\ballY <= 2
 maxiter=5000
+angles=radians
+engine=lua
 === Mixed rows, no stop condition ===
 prefix=osc
 vars:
@@ -30,6 +32,8 @@ program:
   calc: oscT := \oscT + \oscDt 
 stop=nil
 maxiter=5000
+angles=radians
+engine=lua
 === Unknown prefix ===
 nil
 === End ===
