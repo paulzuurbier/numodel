@@ -11,6 +11,33 @@ and the bundle adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### numodel
+
+#### Added
+- `\mvar` key `decimals=d` (a whole number from 0): the variable is
+  shown with `d` decimals instead of its significant figures, never with
+  a power of ten: the start value (`\<name>num`, `\<name>qty`,
+  `\<name>pre`, so also `\textmodel`) and the cells of `\tablemodel`.
+  `start-format=input` still wins for the start value, the `num=`
+  column options of `\tablemodel` still come last. The fifth argument
+  (significant figures) stays required and is kept. New accessor
+  `\<name>dec` (empty without the key). One internal function
+  produces the rounding options for all these places. Another value is
+  an error; the variable keeps its significant figures.
+- The Lua metadata, `numodel.get_model` and `dump_model` /
+  `dump_layout` have the field `decimals` (nil, or not shown, without
+  the key).
+- `\exportmodel` writes `decimals=d` after `start-format` and before
+  `blank`; the format version stays 1.
+- Regression test `m017-decimals`; `m016-export` covers the key.
+
+### numodel-coach
+
+#### Changed
+- A variable's `decimals` key sets its decimals in Coach, in the
+  variable list and as `<decimals>` in the graphical model; without the
+  key Coach keeps 2. Regression test `c008-decimals`.
+
 ## [0.14.0] — 2026-11-28
 
 A model can be written to a file of its own with `\exportmodel` and

@@ -112,60 +112,23 @@
 \RequirePackage{numodel-plot}
 
 % ====================================================================
-% Non-expl3 helpers: `\nm@def@num@cs` / `\nm@def@qty@cs` / `\nm@def@pre@cs`
-% define `\<fullname><suffix>` macros whose body contains literal
-% siunitx options.  Defined OUTSIDE \ExplSyntaxOn so the option-string
-% colons (`-3:n`, `-0:0`) and other punctuation keep normal catcodes.
-% Storing those bodies inside an expl3-context would tokenise `:` as
-% letter, which then breaks siunitx's option parser at expansion time.
+% Non-expl3 helpers for the start value shown as typed; the rounded
+% forms and the options they share with \tablemodel are in the expl3
+% part (\__numodel_round_opts:nn), with the colons of the siunitx
+% thresholds written as \c_colon_str.
 % ====================================================================
-% The start value is shown rounded to the significant figures, or --
-% with start-format=input -- exactly as typed in \mvar.  \<fullname>num
+% The start value is shown rounded (to the significant figures or, with
+% the decimals key, to a number of decimals), or -- with
+% start-format=input -- exactly as typed in \mvar.  \<fullname>num
 % and \<fullname>qty defer that choice to the moment they are used
 % (\NumodelStartNum / \NumodelStartQty, defined in the expl3 part), so a
 % \numodelsetup{start-format=...} after the \mvar still counts.
-\newcommand{\NumodelNumRounded}[2]{% #1 = value, #2 = sigfigs
-  \num[evaluate-expression=true,
-       round-mode=figures, round-precision=#2,
-       exponent-mode=threshold, exponent-thresholds=-3:#2]
-      {#1}\relax
-}
-\newcommand{\NumodelQtyRounded}[3]{% #1 = value, #2 = sigfigs, #3 = unit
-  \qty[evaluate-expression=true,
-       round-mode=figures, round-precision=#2,
-       exponent-mode=threshold, exponent-thresholds=-3:#2]
-      {#1}{#3}\relax
-}
 \newcommand{\NumodelNumInput}[1]{% #1 = number as typed
   \num[round-mode=none, exponent-mode=input]{#1}\relax
 }
 \newcommand{\NumodelQtyInput}[2]{% #1 = number as typed, #2 = unit
   \qty[round-mode=none, exponent-mode=input]{#1}{#2}\relax
 }
-% #1 = fullname, #2 = start value as typed when it is a plain number
-% (else empty), #3 = evaluated value, #4 = sigfigs, #5 = start-format
-% of this variable (empty: follow \numodelsetup), #6 = unit (qty only)
-\newcommand{\NumodelDefNumCs}[5]{%
-  \expandafter\gdef\csname #1num\endcsname{%
-    \NumodelStartNum{#2}{#3}{#4}{#5}%
-  }%
-}
-\newcommand{\NumodelDefQtyCs}[6]{%
-  \expandafter\gdef\csname #1qty\endcsname{%
-    \NumodelStartQty{#2}{#3}{#4}{#5}{#6}%
-  }%
-}
-\newcommand{\NumodelDefPreCs}[4]{% same parameters as above
-  \expandafter\gdef\csname #1pre\endcsname{%
-    \qty[evaluate-expression=true,
-         round-mode=figures, round-precision=#3,
-         prefix-mode=combine-exponent,
-         exponent-mode=engineering,
-         exponent-thresholds=-0:0]
-        {#2}{#4}\relax
-  }%
-}
-
 \ExplSyntaxOn
 
 % engine: lua (default; rules compiled to Lua, some hundreds of times
@@ -263,17 +226,70 @@
           { \prg_return_false: }
       }
   }
-\cs_new_protected:Npn \NumodelStartNum #1#2#3#4
+% The rounding of a variable's values, the one place that decides it:
+% the siunitx options for significant figures #1, or -- when #2, the
+% decimals key, is not empty -- for #2 decimals.  Used for the start
+% value (\<name>num, \<name>qty, \<name>pre) and the cells of
+% \tablemodel.  Fixed decimals and powers of ten do not go together,
+% so with decimals the number is never written with an exponent.
+% Expandable; the colon of the thresholds has catcode 12 for siunitx.
+\cs_new:Npn \__numodel_round_opts:nn #1#2
   {
-    \__numodel_if_start_input:nnTF {#1} {#4}
-      { \NumodelNumInput {#1} }
-      { \NumodelNumRounded {#2} {#3} }
+    \tl_if_blank:eTF {#2}
+      {
+        round-mode = figures , round-precision = #1 ,
+        exponent-mode = threshold ,
+        exponent-thresholds = -3 \c_colon_str #1
+      }
+      { round-mode = places , round-precision = #2 , exponent-mode = fixed }
   }
-\cs_new_protected:Npn \NumodelStartQty #1#2#3#4#5
+% Start value: #1 = as typed when it is a plain number (else empty),
+% #2 = evaluated value, #3 = sigfigs, #4 = decimals (empty: sigfigs),
+% #5 = start-format of the variable (empty: follow \numodelsetup),
+% #6 = unit (qty only).
+\cs_new_protected:Npn \NumodelStartNum #1#2#3#4#5
   {
-    \__numodel_if_start_input:nnTF {#1} {#4}
-      { \NumodelQtyInput {#1} {#5} }
-      { \NumodelQtyRounded {#2} {#3} {#5} }
+    \__numodel_if_start_input:nnTF {#1} {#5}
+      { \NumodelNumInput {#1} }
+      {
+        \use:e
+          {
+            \exp_not:N \num
+              [ evaluate-expression = true , \__numodel_round_opts:nn {#3} {#4} ]
+              { \exp_not:n {#2} }
+          }
+        \scan_stop:
+      }
+  }
+\cs_new_protected:Npn \NumodelStartQty #1#2#3#4#5#6
+  {
+    \__numodel_if_start_input:nnTF {#1} {#5}
+      { \NumodelQtyInput {#1} {#6} }
+      {
+        \use:e
+          {
+            \exp_not:N \qty
+              [ evaluate-expression = true , \__numodel_round_opts:nn {#3} {#4} ]
+              { \exp_not:n {#2} } { \exp_not:n {#6} }
+          }
+        \scan_stop:
+      }
+  }
+% \<name>pre: engineering prefix notation; the decimals (or
+% significant figures) apply to the number after the prefix, 3000 m
+% with decimals=2 is 3.00 km.  #1 = value, #2 = sigfigs, #3 = decimals,
+% #4 = unit.
+\cs_new_protected:Npn \NumodelStartPre #1#2#3#4
+  {
+    \use:e
+      {
+        \exp_not:N \qty
+          [ evaluate-expression = true , \__numodel_round_opts:nn {#2} {#3} ,
+            prefix-mode = combine-exponent , exponent-mode = engineering ,
+            exponent-thresholds = -0 \c_colon_str 0 ]
+          { \exp_not:n {#1} } { \exp_not:n {#4} }
+      }
+    \scan_stop:
   }
 
 % ====================================================================
@@ -1150,12 +1166,32 @@ end
     start-format .code:n =
       { \__numodel_local_choice:Nnnn \l__numodel_mvar_startfmt_tl
           { start-format } { rounded , input } {#1} },
+    % decimals: round to this many decimals instead of the significant
+    % figures (which stay the fifth argument and \<name>sign).
+    decimals .code:n = { \__numodel_set_decimals:n {#1} } ,
+    decimals .value_required:n = true ,
     % blank: show "lhs = \cdots" in the pupil's version (blanks=open);
     % the model still computes with the full rule / start value.
     blank        .bool_set:N = \l__numodel_blank_bool ,
     blank        .default:n  = true ,
   }
 \tl_new:N \l__numodel_mvar_flowcloud_tl
+\tl_new:N \l__numodel_mvar_decimals_tl
+\msg_new:nnnn { numodel } { bad-decimals }
+  {
+    decimals~=~'#1'~is~not~a~whole~number~from~0;~the~variable~is~
+    rounded~to~its~significant~figures.
+  }
+  { decimals~is~the~number~of~decimals,~such~as~0~or~2. }
+\cs_new_protected:Npn \__numodel_set_decimals:n #1
+  {
+    \regex_match:nnTF { \A \s* [0-9]+ \s* \Z } {#1}
+      { \tl_set:Ne \l__numodel_mvar_decimals_tl { \int_eval:n {#1} } }
+      {
+        \msg_error:nnn { numodel } { bad-decimals } {#1}
+        \tl_clear:N \l__numodel_mvar_decimals_tl
+      }
+  }
 
 % ====================================================================
 % \mvar[keys]{name}{display}{startvalue}{unit}{sig}{type}
@@ -1167,13 +1203,15 @@ end
 %   \<name>unit  -- SI unit (e.g. kN)
 %   \<name>unitraw - raw SI unit (e.g. \kilo\N)
 %   \<name>sign  -- number of significant figures
+%   \<name>dec   -- number of decimals (decimals key), empty without
 %   \<name>type  -- variable type: stock, constant, aux, system
 %                   (Dutch synonyms voorraad/constante/hulp/systeem
 %                   are normalised to the canonical English form)
 %   \<name>coord -- coordinate list (empty; filled by \computemodel)
 %   \<name>gridx -- x position in the graphic model (-1 = auto)
 %   \<name>gridy -- y position in the graphic model (-1 = auto)
-%   \<name>num   -- number with significance (via \num)
+%   \<name>num   -- number rounded to \<name>sign, or to \<name>dec
+%                   decimals (via \num)
 %   \<name>qty   -- number + unit (via \qty)
 %   \<name>pre   -- engineering-prefix notation (via \qty)
 %   \<name>alias       -- replaces the whole initial-value cell
@@ -1189,6 +1227,8 @@ end
 %                            (in math mode)
 %   aliasleft             -- replace just the left symbol
 %   aliasright            -- replace just the right value
+%   decimals              -- round to this many decimals instead of
+%                            the significant figures
 %
 % The base value is registered in \g_defqty_names_seq so that
 % \includeimage expands it automatically.
@@ -1281,6 +1321,7 @@ end
   \tl_clear:N \l__numodel_cmd_prefix_tl
   \tl_clear:N \l__numodel_mvar_flowcloud_tl
   \tl_clear:N \l__numodel_mvar_startfmt_tl
+  \tl_clear:N \l__numodel_mvar_decimals_tl
   \bool_set_false:N \l__numodel_blank_bool
   \__numodel_debug:n{MVAR~before-keys-set}
   \keys_set:nn { numodel / mvar } {#1}
@@ -1390,6 +1431,8 @@ end
     \cs_gset:cpn { \l__numodel_fullname_tl unitraw } {#4}
     \__numodel_register_units:n {#4}
     \cs_gset:cpn { \l__numodel_fullname_tl sign }   {#5}
+    \cs_gset:cpe { \l__numodel_fullname_tl dec }
+      { \tl_use:N \l__numodel_mvar_decimals_tl }
     \__numodel_normalize_type:n {#6}
     \cs_gset:cpe { \l__numodel_fullname_tl type }
       { \tl_use:N \l__numodel_type_tl }
@@ -1420,6 +1463,7 @@ end
         value_expr = "\luaescapestring{\detokenize{#3}}",
         unit  = "\luaescapestring{\detokenize{#4}}",
         sigfigs = "\luaescapestring{\detokenize{#5}}",
+        decimals = "\tl_use:N \l__numodel_mvar_decimals_tl",
         blank = \bool_if:NTF \l__numodel_blank_bool { true } { false } }) }
     \cs_gset:cpe { \l__numodel_fullname_tl alias }      { \exp_not:V \l__numodel_alias_tl }
     \cs_gset:cpe { \l__numodel_fullname_tl aliasleft }  { \exp_not:V \l__numodel_aliasleft_tl }
@@ -1434,19 +1478,25 @@ end
           {#3}
           { \tl_set:Nn \l__numodel_startlit_tl {#3} }
           { \tl_clear:N \l__numodel_startlit_tl }
-        \use:e
+        \cs_gset:cpe { \l__numodel_fullname_tl num }
           {
-            \exp_not:N \NumodelDefNumCs { \l__numodel_fullname_tl }
-              { \exp_not:V \l__numodel_startlit_tl } { \l__numodel_startval_tl } {#5}
+            \exp_not:N \NumodelStartNum
+              { \exp_not:V \l__numodel_startlit_tl } { \l__numodel_startval_tl }
+              { \exp_not:n {#5} } { \exp_not:V \l__numodel_mvar_decimals_tl }
               { \exp_not:V \l__numodel_mvar_startfmt_tl }
-            \exp_not:N \NumodelDefQtyCs { \l__numodel_fullname_tl }
-              { \exp_not:V \l__numodel_startlit_tl } { \l__numodel_startval_tl } {#5}
+          }
+        \cs_gset:cpe { \l__numodel_fullname_tl qty }
+          {
+            \exp_not:N \NumodelStartQty
+              { \exp_not:V \l__numodel_startlit_tl } { \l__numodel_startval_tl }
+              { \exp_not:n {#5} } { \exp_not:V \l__numodel_mvar_decimals_tl }
               { \exp_not:V \l__numodel_mvar_startfmt_tl } { \exp_not:n {#4} }
           }
-        \use:e
+        \cs_gset:cpe { \l__numodel_fullname_tl pre }
           {
-            \exp_not:N \NumodelDefPreCs { \l__numodel_fullname_tl }
-              { \l__numodel_startval_tl } { \exp_not:n {#5} } { \exp_not:n {#4} }
+            \exp_not:N \NumodelStartPre
+              { \l__numodel_startval_tl } { \exp_not:n {#5} }
+              { \exp_not:V \l__numodel_mvar_decimals_tl } { \exp_not:n {#4} }
           }
       }
   }
@@ -2756,6 +2806,7 @@ end
 \tl_new:N   \l__numodel_x_aliasright_tl
 \tl_new:N   \l__numodel_x_cloud_tl
 \tl_new:N   \l__numodel_x_startfmt_tl
+\tl_new:N   \l__numodel_x_decimals_tl
 \bool_new:N \l__numodel_x_blank_bool
 
 \keys_define:nn { numodel / export }
@@ -2776,6 +2827,7 @@ end
     aliasright          .tl_set:N = \l__numodel_x_aliasright_tl ,
     flowarrow-cloud-tip .tl_set:N = \l__numodel_x_cloud_tl ,
     start-format        .tl_set:N = \l__numodel_x_startfmt_tl ,
+    decimals            .tl_set:N = \l__numodel_x_decimals_tl ,
     blank               .bool_set:N = \l__numodel_x_blank_bool ,
     blank               .default:n  = true ,
   }
@@ -2803,6 +2855,7 @@ end
     \tl_clear:N \l__numodel_x_aliasright_tl
     \tl_clear:N \l__numodel_x_cloud_tl
     \tl_clear:N \l__numodel_x_startfmt_tl
+    \tl_clear:N \l__numodel_x_decimals_tl
     \bool_set_false:N \l__numodel_x_blank_bool
     \keys_set_known:nn { numodel / xkeys } {#1}
     \__numodel_grid_normalize:N \l__numodel_x_gridx_tl
@@ -2819,6 +2872,7 @@ end
             "\lua_escape:e { \tl_to_str:N \l__numodel_x_cloud_tl }",
           ["start-format"] =
             "\lua_escape:e { \tl_to_str:N \l__numodel_x_startfmt_tl }",
+          decimals = "\lua_escape:e { \tl_to_str:N \l__numodel_x_decimals_tl }",
           blank = "\bool_if:NTF \l__numodel_x_blank_bool { true } { false }"
         }
       }
@@ -3267,8 +3321,8 @@ end
 %   num     siunitx options per column: num={T={round-precision=0}}
 %   table   tabularray options added to the table, after the
 %           document-wide \numodelsetup{table-style={...}}
-% Numbers are rounded to each variable's significant figures, with the
-% decimal marker of the syntax.
+% Numbers are rounded to each variable's significant figures (or its
+% decimals key), with the decimal marker of the syntax.
 
 \keys_define:nn { numodel / table }
   {
@@ -3398,7 +3452,7 @@ end
   }
 
 % One cell: variable #1 (short name) at step #2, rounded to its
-% significant figures, with the column's own siunitx options last.
+% significant figures or decimals, with the column's own siunitx options last.
 \cs_new_protected:Npn \__numodel_tab_cell:nn #1#2
   {
     \tl_set:Ne \l_tmpa_tl
@@ -3414,11 +3468,9 @@ end
         \tl_put_right:Ne \l__numodel_tab_body_tl
           {
             \exp_not:N \num
-              [ round-mode = figures ,
-                round-precision = \use:c { \l__numodel_eff_prefix_tl #1 sign } ,
-                exponent-mode = threshold ,
-                exponent-thresholds = -3 \c_colon_str
-                  \use:c { \l__numodel_eff_prefix_tl #1 sign } ,
+              [ \__numodel_round_opts:nn
+                  { \use:c { \l__numodel_eff_prefix_tl #1 sign } }
+                  { \cs_if_exist_use:c { \l__numodel_eff_prefix_tl #1 dec } } ,
                 \exp_not:V \l__numodel_tab_opts_tl ]
               { \exp_not:V \l_tmpa_tl }
           }

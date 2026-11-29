@@ -327,7 +327,7 @@ end
 -- free; \mvar turns "model" into an error and "accessor" into a
 -- warning (existing documents rely on T next to Tmax).
 M.accessor_suffixes = {
-    "text", "unit", "unitraw", "sign", "type", "min", "max", "num",
+    "text", "unit", "unitraw", "sign", "dec", "type", "min", "max", "num",
     "qty", "pre", "gridx", "gridy", "gridxinit", "gridyinit", "alias",
     "aliasleft", "aliasright", "flowcloud", "blank",
 }
@@ -396,7 +396,7 @@ end
 -- Per-prefix substructures populated below:
 --
 --   meta[name] = { type, text, gridx_init, gridy_init, decl_order,
---                  value, value_expr, unit, sigfigs }
+--                  value, value_expr, unit, sigfigs, decimals }
 --   rules[i]   = { target, expr, kind }
 --   program[i] = { kind, target, expr, starred, text }
 --                (every model row in display order; see get_model)
@@ -436,10 +436,13 @@ function M.set_meta(p, name, opts)
         -- value_expr = start value as the user wrote it (detokenized)
         -- unit       = siunitx unit as the user wrote it (detokenized)
         -- sigfigs    = significant figures (fifth \mvar argument)
+        -- decimals   = \mvar[decimals=d]: shown with d decimals instead
+        --              of sigfigs; nil without the key
         value      = tonumber(opts.value),
         value_expr = opts.value_expr,
         unit       = opts.unit,
         sigfigs    = tonumber(opts.sigfigs),
+        decimals   = tonumber(opts.decimals),
         blank      = opts.blank and true or false,   -- \mvar[blank]
     }
 end
@@ -2068,6 +2071,9 @@ function M.dump_layout(p)
             fmt_int(L.gridx), fmt_int(L.gridy),
             L.role or "",
             fmt_int(L.vpos_x), fmt_int(L.vpos_y))
+        if meta.decimals then
+            out[#out] = out[#out] .. " decimals=" .. meta.decimals
+        end
     end
     local F = m.flows or {}
     local function dump_map(label, t)
@@ -2124,6 +2130,7 @@ end
 --       { name = "ballV", short = "V", text = "v", type = "stock",
 --         value = 0, value_expr = "0", unit = "\\m \\per \\s ",
 --         sigfigs = 3, has_start = true,
+--         decimals = 2,                    -- \mvar[decimals]; nil without
 --         axis_min = 0, axis_max = 100,    -- axis range, or nil
 --         axis_source = "diagram" },       -- "diagram": as drawn by
 --                                          -- \diagrammodel; "computed":
@@ -2193,6 +2200,7 @@ function M.get_model(p)
                 value_expr = meta.value_expr,
                 unit       = meta.unit,
                 sigfigs    = meta.sigfigs,
+                decimals   = meta.decimals,
                 has_start  = meta.value ~= nil,
                 blank      = meta.blank,
                 axis_min   = amin,
@@ -2218,6 +2226,9 @@ function M.dump_model(p)
             .. " unit=%s sigfigs=%s",
             v.name, v.short, v.type, v.text, tostring(v.value),
             tostring(v.value_expr), tostring(v.unit), tostring(v.sigfigs))
+        if v.decimals then
+            out[#out] = out[#out] .. " decimals=" .. v.decimals
+        end
         if v.blank then out[#out] = out[#out] .. " blank" end
         if v.axis_min then
             out[#out] = out[#out] .. string.format(" axis=[%s,%s](%s)",
@@ -2339,6 +2350,10 @@ end
 
 -- k: a table of the parsed keys (strings; "" = not given).
 function M.export_mvar(name, k, text, start_raw, start_exp, unit, sig, typ)
+    -- decimals as \mvar reads it; an invalid value (already an error
+    -- in the document) is not written.
+    local d = (k.decimals or ""):match("^%s*(%d+)%s*$")
+    k.decimals = d and tostring(math.tointeger(tonumber(d))) or ""
     X.vars[#X.vars + 1] = {
         name = name, k = k, text = M.export_tidy(text),
         start = export_expr(start_raw, start_exp,
@@ -2373,7 +2388,7 @@ local function keylist(k, order)
         elseif v and v ~= "" then
             local tv = M.export_tidy(v)
             if key == "gridx" or key == "gridy" or key == "start-format"
-               or key == "flowarrow-cloud-tip" then
+               or key == "flowarrow-cloud-tip" or key == "decimals" then
                 out[#out + 1] = key .. "=" .. tv
             else
                 out[#out + 1] = key .. "={" .. tv .. "}"
@@ -2415,7 +2430,7 @@ function M.export_write(path, version, positions, style, gridmaxx)
         L[#L + 1] = "\\mprovideunit{\\" .. u.name .. "}{" .. u.sym .. "}"
     end
     local vorder = { "gridx", "gridy", "alias", "aliasleft", "aliasright",
-        "flowarrow-cloud-tip", "start-format", "blank" }
+        "flowarrow-cloud-tip", "start-format", "decimals", "blank" }
     for _, v in ipairs(X.vars) do
         L[#L + 1] = string.format("\\mvar%s{%s}{%s}{%s}{%s}{%s}{%s}",
             keylist(v.k, vorder), v.name, v.text, v.start, v.unit, v.sig,

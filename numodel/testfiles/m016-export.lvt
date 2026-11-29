@@ -2,7 +2,7 @@
 % commands, which \input reads back.
 % * a plain model with settings per model (\newmodelprefix[...]);
 % * options: gridx/gridy, alias/aliasleft/aliasright, start-format,
-%   flowarrow-cloud-tip, blank; \mrule*, \mruletext, \mstop*; the
+%   decimals, flowarrow-cloud-tip, blank; \mrule*, \mruletext, \mstop*; the
 %   instruction text (modelinstruction);
 % * a chain \copymodel + \mrule[replace] + before= + \mremoverule, with
 %   TeX macros that are no model variable (written as their value, with
@@ -143,7 +143,7 @@
 \newmodelprefix{sjab}
 \mvar{T}{t}{0}{\s}{2}{system}
 \mvar{Dt}{\Delta t}{0.05}{\s}{2}{system}
-\mvar[gridx=1, gridy=0, start-format=input, blank]{X}{x}{3000}{\m}{3}{stock}
+\mvar[gridx=1, gridy=0, start-format=input, decimals=2, blank]{X}{x}{3000}{\m}{3}{stock}
 \mvar[alias={x \text{?}}, flowarrow-cloud-tip=true]{V}{v}{2*3}{\m\per\s}{2}{stock}
 \mvar[aliasleft=k_1, aliasright=\cdots]{K}{k}{0.24}{\kg\per\m}{2}{constant}
 \mrule[blank]{V}{\sjabV - \sjabK * \sjabV * \sjabDt}

@@ -957,7 +957,8 @@ or empty for helpers computed by a rule, or any \textsf{expl3}
 \texttt{fp}-evaluable expression involving previously defined
 model variables), \meta{unit} is a bare \textsf{siunitx} unit
 macro sequence (e.g.\ |\m\per\s\squared|), \meta{sig} is the
-number of significant figures used by |\<prefix><Name>num|/|qty|,
+number of significant figures used by |\<prefix><Name>num|/|qty|
+and |\tablemodel| (unless the |decimals| key is given),
 and \meta{type} is one of |stock|, |aux|, |constant|, or
 |system|.  Each English type also accepts a Dutch alias
 (|voorraad|, |hulp|, |constante|, |systeem|) for backwards
@@ -1002,10 +1003,44 @@ Optional \meta{keys}:
   left symbol or right value half of the cell.
 \item[\texttt{start-format}] |rounded| or |input| for this variable
   only, overriding the global |start-format| setting.
+\item[\texttt{decimals}] A whole number from~0: show the variable with
+  this many decimals instead of \meta{sig} significant figures, never
+  with a power of ten (|0| gives whole numbers).  It applies wherever
+  the significant figures would: the start value (|num|, |qty|, |pre|
+  and so the \emph{initial values} column of |\textmodel|) and the
+  cells of |\tablemodel|.  |start-format=input| still shows the start
+  value as typed, and the |num| options of |\tablemodel| still come
+  last.  \meta{sig} stays required and is kept (|\<prefix><Name>sign|);
+  the key's value is |\<prefix><Name>dec|.  Another value than a whole
+  number from~0 is an error, and the variable keeps its significant
+  figures.  See below.
 \item[\texttt{blank}] Show the start value as a gap in the pupil's
   version (|blanks=open|); see Section~\ref{sec:blanks}.  |\mrule| and
   |\mstop| accept the same key.
 \end{description}
+
+\textbf{Significant figures or decimals.}  Significant figures suit a
+measured or computed quantity whose size varies: $9{,}81$, $0{,}0123$
+and $1{,}50 \cdot 10^{3}$ all have three.  A fixed number of decimals
+suits a quantity that moves in fixed steps or that is read off a scale:
+a time in steps of $0{,}01$\,s, a height in whole metres.  With two
+significant figures the time below would read $0$, $0{,}010$, $0{,}020$,
+\ldots; with |decimals=2| it reads $0{,}00$, $0{,}01$, $0{,}02$, \ldots,
+while the height keeps its three significant figures:
+\begin{modelexample}
+\newmodelprefix{dec}
+\mvar[decimals=2]{T}{t}{0}{\s}{2}{system}
+\mvar[decimals=2]{Dt}{\Delta t}{0.01}{\s}{1}{system}
+\mvar{V}{v}{0}{\m\per\s}{3}{stock}
+\mvar{Y}{y}{1.5}{\m}{3}{stock}
+\mvar{G}{g}{-9.81}{\m\per\s\squared}{3}{constant}
+\mrule{V}{\decV + \decG * \decDt}
+\mrule{Y}{\decY + \decV * \decDt}
+\mrule{T}{\decT + \decDt}
+\mstop{\decT >= 0.04}
+\computemodel
+\tablemodel[steps=0-4]{T,V,Y}
+\end{modelexample}
 
 \DescribeMacro{\mrule}
 Adds a rule of the form $\meta{LHS} \leftarrow \meta{expr}$.
@@ -1529,7 +1564,8 @@ empty arguments into the surrounding plot.
 |\tablemodel[<keys>]{<Name>,<Name>,...}| sets a table of computed
 values: one column per variable, headed ``symbol (unit)'', one row per
 step.  The numbers are rounded to each variable's significant figures,
-with the decimal marker of the syntax.  Keys:
+or to its number of decimals with |\mvar[decimals=...]|, with the
+decimal marker of the syntax.  Keys:
 \begin{description}
 \item[\texttt{steps}] Which steps: |0-5| (default), |{0,1,2,10-12}|.
 \item[\texttt{row}] |step| (default): every value from step~$n$.
@@ -1738,7 +1774,7 @@ Each |\mvar| call generates a family of accessor macros named
   |\xlabelunit| in \textsf{numodel-plot}).
 \item[\texttt{num}] The \emph{start value} formatted via
   \textsf{siunitx}'s |\num{}|: rounded to the variable's significant
-  figures, or as typed with |start-format=input|.  Used by |\textmodel| in the \emph{initial values} column
+  figures (or to its |decimals|), or as typed with |start-format=input|.  Used by |\textmodel| in the \emph{initial values} column
   when |units=false|.  It is fixed by |\mvar| and does not follow
   |\computemodel|: for a computed value use the bare accessor (the
   final value), |\mstep| or |\mstepat|, formatted with |\num| or
@@ -1748,8 +1784,12 @@ Each |\mvar| call generates a family of accessor macros named
   \emph{initial values} column when |units=true| (the default).
 \item[\texttt{pre}] As |qty| (so also the start value), but with
   engineering prefix mode
-  (e.g.\ |1500 W| renders as |1{,}5\,kW|).
+  (e.g.\ |1500 W| renders as |1{,}5\,kW|).  With |decimals| the
+  decimals apply to the number after the prefix: |3000 m| with
+  |decimals=2| renders as $3{,}00$\,km.
 \item[\texttt{sign}] Significant-figure count (raw integer).
+\item[\texttt{dec}] Number of decimals from the |decimals| key (raw
+  integer); empty without the key.
 \item[\texttt{type}] Variable type (raw string).
 \item[\texttt{min}, \texttt{max}] Extrema over the simulated series;
   for a variable without start value from step~1, as step~0 holds 0.
@@ -2014,7 +2054,7 @@ Command & Options \\
 |\mvar| & |gridx=|\meta{n}, |gridy=|\meta{n}, |alias={...}|,
   |aliasleft={...}|, |aliasright={...}|, \\
   & |flowarrow-cloud-tip=|\meta{true/false},
-  |start-format=|\meta{rounded/input}, |blank| \\
+  |start-format=|\meta{rounded/input}, |decimals=|\meta{n}, |blank| \\
 |\mrule| & |blank|, |alias={...}|, |aliasleft={...}|, |aliasright={...}| \\
 |\mstop| & |blank|, |alias={...}| \\
 \bottomrule

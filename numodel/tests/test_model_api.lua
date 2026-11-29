@@ -83,6 +83,35 @@ return {
         ctx.assert_eq("mixed starred", true, g.program[2].starred)
         ctx.assert_eq("mixed no stop", nil, g.stop)
 
+        -- \mvar[decimals=d]: the field decimals, nil without the key
+        -- (\mvar passes "" then); dump_model and dump_layout show it
+        -- only when set, so models without the key dump as before.
+        local q = "dec"
+        numodel.models[q] = nil
+        numodel.init_prefix(q)
+        for _, v in ipairs({ { "decT", "2" }, { "decH", "0" }, { "decF", "" } }) do
+            numodel.register(q, v[1])
+            numodel.set_meta(q, v[1], { type = "constant", text = v[1],
+                gridx = -1, gridy = -1, value = "1", value_expr = "1",
+                unit = "\\m ", sigfigs = "3", decimals = v[2] })
+        end
+        g = numodel.get_model(q)
+        ctx.assert_eq("decimals 2", 2, g.vars[1].decimals)
+        ctx.assert_eq("decimals 0", 0, g.vars[2].decimals)
+        ctx.assert_eq("decimals unset", nil, g.vars[3].decimals)
+        ctx.assert_eq("sigfigs kept", 3, g.vars[1].sigfigs)
+        local dm = numodel.dump_model(q)
+        ctx.assert_eq("dump_model decimals",
+            true, dm:find("decT: [^\n]* sigfigs=3 decimals=2") ~= nil)
+        ctx.assert_eq("dump_model no decimals",
+            nil, dm:match("decF: [^\n]*decimals"))
+        numodel.compute_layout(q, "tight", 0)
+        local dl = numodel.dump_layout(q)
+        ctx.assert_eq("dump_layout decimals",
+            true, dl:find("decH: [^\n]* decimals=0") ~= nil)
+        ctx.assert_eq("dump_layout no decimals",
+            nil, dl:match("decF: [^\n]*decimals"))
+
         ctx.assert_eq("unknown prefix", nil, numodel.get_model("nope"))
         -- The layout pipeline still sees only executable rules.
         ctx.assert_eq("rules untouched", 2, #numodel.models[p].rules)

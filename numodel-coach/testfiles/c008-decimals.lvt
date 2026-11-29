@@ -1,0 +1,56 @@
+% Regression test: the decimals key of \mvar in the Coach file.  A
+% variable with decimals=d gets d decimals in Coach, in the variable
+% list (VarList Decimals<n>) and as <decimals> of its object in the
+% graphical model (also a flow that is a variable, graphic-style=tight);
+% without the key, and for a flow without a variable of its own,
+% Coach's 2 as before.
+\input{regression-test.tex}
+\documentclass{article}
+\usepackage[syntax=NL]{numodel}
+\usepackage{numodel-coach}
+\begin{document}
+\START
+\OMIT
+\newmodelprefix{w}
+\mvar[decimals=2]{T}{t}{0}{\s}{2}{system}
+\mvar{Dt}{dt}{0.5}{\s}{2}{system}
+\mvar[decimals=0]{A}{V_A}{100}{\litre}{3}{stock}
+\mvar[decimals=3]{K}{k}{0.1}{\per\s}{2}{constant}
+\mvar[decimals=1]{Q}{Q}{}{\litre\per\s}{3}{aux}
+\mrule{Q}{\wK * \wA}
+\mrule{A}{\wA - \wQ * \wDt}
+\mrule{T}{\wT + \wDt}
+\mstop{\wT >= 2}
+\computemodel
+\TIMO
+\TYPE{=== VarList: t 2, dt 2 (default), A 0, k 3, Q 1 ===}
+\coachmodel{dec}
+\directlua{
+  local f = io.open("dec.cma7", "rb")
+  local s = numodelcoach.dump(f:read("a")); f:close()
+  for line in s:match("VarList:(.*)$"):gmatch("[^\string\n]+") do
+    if line:find("Name") or line:find("Decimals") then
+      texio.write_nl(line) end
+  end}
+\newcommand\showdecimals[1]{\directlua{
+  local f = io.open("#1.cma7", "rb")
+  local d = f:read("a"); f:close()
+  local tree = numodelcoach.parse(d)
+  local xml
+  for _, it in ipairs(tree.items) do
+    if it[2] == "ModelXML" then xml = it[4][1][5]:sub(5) end
+  end
+  for line in xml:gmatch("[^\string\r\string\n]+") do
+    if line:match("<[A-Z][a-z]+ locked") or line:match("<label>")
+       or line:match("<decimals>") then
+      texio.write_nl(line:match("^ *(.-)$"))
+    end
+  end}}
+\TYPE{=== mode=graphic: <decimals> per object ===}
+\coachmodel[mode=graphic]{dec-graphic}
+\showdecimals{dec-graphic}
+\TYPE{=== graphic-style=tight: the flow Q has its 1 ===}
+\coachmodel[mode=graphic, graphic-style=tight]{dec-tight}
+\showdecimals{dec-tight}
+\TYPE{=== End ===}
+\end{document}

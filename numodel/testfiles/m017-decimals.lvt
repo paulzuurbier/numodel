@@ -1,0 +1,112 @@
+% Regression test: the decimals key of \mvar.  With decimals=d the
+% start value (\<name>num, \<name>qty, \<name>pre) and the cells of
+% \tablemodel are rounded to d decimals instead of the significant
+% figures, never with a power of ten; the fifth argument stays
+% (\<name>sign), \<name>dec holds d.  start-format=input still wins for
+% the start value, the column options of \tablemodel (num=) still come
+% last.  Without the key nothing changes.  The Lua metadata, get_model,
+% dump_model and dump_layout carry the field; \copymodel and the
+% position keys keep it.  Invalid values are errors.  Each typeset
+% result compares the width of the accessor with the expected form.
+\input{regression-test.tex}
+\documentclass{article}
+\usepackage[syntax=NL]{numodel}
+\newcommand\samewidth[3]{%
+  \setbox0=\hbox{#2}\setbox2=\hbox{#3}%
+  \ifdim\wd0=\wd2 \def\result{same}\else\def\result{DIFFERENT}\fi
+  \TYPE{#1: \result}}
+\newcommand\plain[1]{\num[round-mode=none]{#1}}
+\newcommand\plainqty[2]{\qty[round-mode=none]{#1}{#2}}
+\begin{document}
+\START
+\OMIT
+\newmodelprefix{p}
+\mvar{T}{t}{0}{\s}{2}{system}
+\mvar[decimals=2]{Dt}{dt}{0.01}{\s}{1}{system}
+\mvar[decimals=2]{H}{h}{3000}{\m}{3}{stock}
+\mvar[decimals=0]{G}{g}{9.81}{\m\per\s\squared}{3}{constant}
+\mvar[decimals=6]{S}{s}{0.000123}{\m}{2}{constant}
+\mvar[decimals=2]{Z}{z}{0.000123}{\m}{2}{constant}
+\mvar[decimals=0]{B}{b}{12345678}{\m}{2}{constant}
+\mvar{F}{f}{0.000123}{\m}{2}{constant}
+\mvar[decimals=1, start-format=input]{I}{i}{3000}{\m}{3}{constant}
+\mvar[decimals=2]{K}{k}{2*3}{\m}{3}{constant}
+\mrule{H}{\pH - \pG * \pDt}
+\mrule{T}{\pT + \pDt}
+\mstop{\pT >= 0.03}
+\computemodel
+\TIMO
+\TYPE{=== The macros: \string\<name>sign stays, \string\<name>dec ===}
+\TYPE{h: sign=\pHsign, dec=\pHdec}
+\TYPE{g: sign=\pGsign, dec=\pGdec}
+\TYPE{f: sign=\pFsign, dec=[\pFdec]}
+\TYPE{=== The start value with decimals ===}
+\samewidth{h 3000, decimals=2: 3000.00}{\pHqty}{\plainqty{3000.00}{\m}}
+\samewidth{h num}{\pHnum}{\plain{3000.00}}
+\samewidth{g 9.81, decimals=0: 10}{\pGqty}{\plainqty{10}{\m\per\s\squared}}
+\samewidth{dt 0.01, decimals=2 (sign 1): 0.01}{\pDtnum}{\plain{0.01}}
+\samewidth{s 0.000123, decimals=6: no power of ten}{\pSnum}{\plain{0.000123}}
+\samewidth{z 0.000123, decimals=2: 0.00}{\pZnum}{\plain{0.00}}
+\samewidth{b 12345678, decimals=0: no power of ten}{\pBnum}{\plain{12345678}}
+\samewidth{k expression 2*3, decimals=2: 6.00}{\pKnum}{\plain{6.00}}
+\samewidth{h pre: 3.00 km}{\pHpre}{\plainqty{3.00}{\km}}
+\TYPE{=== Without the key: as before (significant figures) ===}
+\samewidth{f 0.000123, 2 figures: 1.2e-4}{\pFnum}{\plain{1.2e-4}}
+\samewidth{control: f is not 0.000123}{\pFnum}{\plain{0.000123}}
+\TYPE{=== start-format=input wins ===}
+\samewidth{i 3000 as typed}{\pIqty}{\plainqty{3000}{\m}}
+\samewidth{control: not 3000.0}{\pIqty}{\plainqty{3000.0}{\m}}
+\numodelsetup{start-format=input}
+\samewidth{h, global input: 3000}{\pHqty}{\plainqty{3000}{\m}}
+\numodelsetup{start-format=rounded}
+\TYPE{=== \string\tablemodel: decimals, and a column option last ===}
+\numodelsetup{debug=true}
+\setbox0=\vbox{\tablemodel{T,Dt,H,F}}
+\setbox0=\vbox{\tablemodel[num={H={round-precision=1}}]{T,H}}
+\numodelsetup{debug=false}
+\setbox0=\hbox{\tablemodel[steps=1]{T,H}}
+\setbox2=\hbox{\begin{tblr}{colspec={*{2}{c}},hlines,vlines,row{1}={font=\bfseries}}
+  $t$ (\unit{\s}) & $h$ (\unit{\m})\\ \num[round-mode=figures,round-precision=2,
+  exponent-mode=threshold,exponent-thresholds=-3:2]{0.01} & \plain{2999.90}\\
+  \end{tblr}}
+\TYPE{table cells: \ifdim\wd0=\wd2 same\else DIFFERENT\fi}
+\TYPE{=== Lua: metadata, model API, dumps ===}
+\directlua{
+  local g = numodel.get_model("p")
+  for _, v in ipairs(g.vars) do
+    texio.write_nl(v.short .. ": sigfigs=" .. tostring(v.sigfigs)
+      .. " decimals=" .. tostring(v.decimals))
+  end
+  for l in numodel.dump_model("p"):gmatch("[^\string\n]+") do
+    if l:find("decimals") then texio.write_nl("model" .. l) end
+  end
+  numodel.compute_layout("p", "tight", 0)
+  for l in numodel.dump_layout("p"):gmatch("[^\string\n]+") do
+    if l:find("pH:") or l:find("pF:") then texio.write_nl("layout" .. l) end
+  end}
+\TYPE{=== \string\copymodel\ and the position keys keep the key ===}
+\OMIT
+\copymodel[G=10]{p}{q}
+\mvar[replace, decimals=3]{S}{s}{0.5}{\m}{2}{constant}
+\mvar[after=G, decimals=1]{W}{w}{2.25}{\m}{2}{constant}
+\computemodel
+\TIMO
+\TYPE{q: h dec=\qHdec, g dec=\qGdec, s dec=\qSdec, w dec=\qWdec, f dec=[\qFdec]}
+\samewidth{q g 10, decimals=0}{\qGnum}{\plain{10}}
+\samewidth{q w 2.25, decimals=1: 2.2 or 2.3}{\qWnum}{\num[round-mode=places,round-precision=1]{2.25}}
+\directlua{
+  for l in numodel.dump_model("q"):gmatch("[^\string\n]+") do
+    if l:find("decimals") then texio.write_nl("model" .. l) end
+  end}
+\TYPE{=== Invalid values ===}
+\OMIT
+\newmodelprefix{e}
+\TIMO
+\mvar[decimals=-1]{A}{a}{1}{\m}{2}{constant}
+\mvar[decimals={1,5}]{B}{b}{1}{\m}{2}{constant}
+\mvar[decimals=1.5]{C}{c}{1}{\m}{2}{constant}
+\mvar[decimals=two]{D}{d}{1}{\m}{2}{constant}
+\TYPE{dec after an error: [\eAdec][\eBdec][\eCdec][\eDdec]}
+\samewidth{a falls back to 2 figures}{\eAnum}{\plain{1.0}}
+\TYPE{=== End ===}
+\end{document}

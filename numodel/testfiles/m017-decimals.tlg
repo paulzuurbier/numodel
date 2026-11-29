@@ -1,0 +1,88 @@
+This is a generated file for the l3build validation system.
+Don't change this file in any respect.
+=== The macros: \<name>sign stays, \<name>dec ===
+h: sign=3, dec=2
+g: sign=3, dec=0
+f: sign=2, dec=[]
+=== The start value with decimals ===
+LaTeX Font Info:    Trying to load font information for U+msa on input line ....
+LaTeX Font Info:    Trying to load font information for U+msb on input line ....
+h 3000, decimals=2: 3000.00: same
+h num: same
+g 9.81, decimals=0: 10: same
+dt 0.01, decimals=2 (sign 1): 0.01: same
+s 0.000123, decimals=6: no power of ten: same
+z 0.000123, decimals=2: 0.00: same
+b 12345678, decimals=0: no power of ten: same
+k expression 2*3, decimals=2: 6.00: same
+h pre: 3.00 km: same
+=== Without the key: as before (significant figures) ===
+f 0.000123, 2 figures: 1.2e-4: same
+control: f is not 0.000123: DIFFERENT
+=== start-format=input wins ===
+i 3000 as typed: same
+control: not 3000.0: DIFFERENT
+h, global input: 3000: same
+=== \tablemodel: decimals, and a column option last ===
+TABLEMODEL body: \begin {tblr}{colspec={*{4}{c}},hlines,vlines,row{1}={font=\bfseries },}$t$ (\unit {\s })&$dt$ (\unit {\s })&$h$ (\unit {\m })&$f$ (\unit {\m })\\\num [round-mode=figures,round-precision=2,exponent-mode=threshold,exponent-thresholds=-3:2,]{0}&\num [round-mode=places,round-precision=2,exponent-mode=fixed,]{0.01}&\num [round-mode=places,round-precision=2,exponent-mode=fixed,]{3000}&\num [round-mode=figures,round-precision=2,exponent-mode=threshold,exponent-thresholds=-3:2,]{0.000123}\\\num [round-mode=figures,round-precision=2,exponent-mode=threshold,exponent-thresholds=-3:2,]{0.01}&\num [round-mode=places,round-precision=2,exponent-mode=fixed,]{0.01}&\num [round-mode=places,round-precision=2,exponent-mode=fixed,]{2999.9019}&\num [round-mode=figures,round-precision=2,exponent-mode=threshold,exponent-thresholds=-3:2,]{0.000123}\\\num [round-mode=figures,round-precision=2,exponent-mode=threshold,exponent-thresholds=-3:2,]{0.02}&\num [round-mode=places,round-precision=2,exponent-mode=fixed,]{0.01}&\num [round-mode=places,round-precision=2,exponent-mode=fixed,]{2999.8038}&\num [round-mode=figures,round-precision=2,exponent-mode=threshold,exponent-thresholds=-3:2,]{0.000123}\\\num [round-mode=figures,round-precision=2,exponent-mode=threshold,exponent-thresholds=-3:2,]{0.03}&\num [round-mode=places,round-precision=2,exponent-mode=fixed,]{0.01}&\num [round-mode=places,round-precision=2,exponent-mode=fixed,]{2999.7057}&\num [round-mode=figures,round-precision=2,exponent-mode=threshold,exponent-thresholds=-3:2,]{0.000123}\\&&&\\&&&\\\end {tblr}
+TABLEMODEL body: \begin {tblr}{colspec={*{2}{c}},hlines,vlines,row{1}={font=\bfseries },}$t$ (\unit {\s })&$h$ (\unit {\m })\\\num [round-mode=figures,round-precision=2,exponent-mode=threshold,exponent-thresholds=-3:2,]{0}&\num [round-mode=places,round-precision=2,exponent-mode=fixed,round-precision=1]{3000}\\\num [round-mode=figures,round-precision=2,exponent-mode=threshold,exponent-thresholds=-3:2,]{0.01}&\num [round-mode=places,round-precision=2,exponent-mode=fixed,round-precision=1]{2999.9019}\\\num [round-mode=figures,round-precision=2,exponent-mode=threshold,exponent-thresholds=-3:2,]{0.02}&\num [round-mode=places,round-precision=2,exponent-mode=fixed,round-precision=1]{2999.8038}\\\num [round-mode=figures,round-precision=2,exponent-mode=threshold,exponent-thresholds=-3:2,]{0.03}&\num [round-mode=places,round-precision=2,exponent-mode=fixed,round-precision=1]{2999.7057}\\&\\&\\\end {tblr}
+table cells: same
+=== Lua: metadata, model API, dumps ===
+T: sigfigs=2 decimals=nil
+Dt: sigfigs=1 decimals=2
+H: sigfigs=3 decimals=2
+G: sigfigs=3 decimals=0
+S: sigfigs=2 decimals=6
+Z: sigfigs=2 decimals=2
+B: sigfigs=2 decimals=0
+F: sigfigs=2 decimals=nil
+I: sigfigs=3 decimals=1
+K: sigfigs=3 decimals=2
+model  pDt: short=Dt type=system text=dt value=0.01 value_expr=0.01 unit=\s  sigfigs=1 decimals=2 axis=[0,0.01](computed)
+model  pH: short=H type=stock text=h value=3000 value_expr=3000 unit=\m  sigfigs=3 decimals=2 axis=[2999.7,3000](computed)
+model  pG: short=G type=constant text=g value=9.81 value_expr=9.81 unit=\m \per \s \squared  sigfigs=3 decimals=0 axis=[0,10](computed)
+model  pS: short=S type=constant text=s value=0.000123 value_expr=0.000123 unit=\m  sigfigs=2 decimals=6 axis=[0,0.00014](computed)
+model  pZ: short=Z type=constant text=z value=0.000123 value_expr=0.000123 unit=\m  sigfigs=2 decimals=2 axis=[0,0.00014](computed)
+model  pB: short=B type=constant text=b value=12345678 value_expr=12345678 unit=\m  sigfigs=2 decimals=0 axis=[0,14000000](computed)
+model  pI: short=I type=constant text=i value=3000 value_expr=3000 unit=\m  sigfigs=3 decimals=1 axis=[0,3000](computed)
+model  pK: short=K type=constant text=k value=6 value_expr=2*3 unit=\m  sigfigs=3 decimals=2 axis=[0,6](computed)
+layout  pH: type=stock text=h gridx=4 gridy=0 role=stock vpos_x= vpos_y= decimals=2
+layout  pF: type=constant text=f gridx=3 gridy=1 role=constant vpos_x= vpos_y=
+=== \copymodel\ and the position keys keep the key ===
+q: h dec=2, g dec=0, s dec=3, w dec=1, f dec=[]
+q g 10, decimals=0: same
+q w 2.25, decimals=1: 2.2 or 2.3: same
+model  qDt: short=Dt type=system text=dt value=0.01 value_expr=0.01 unit=\s  sigfigs=1 decimals=2 axis=[0,0.01](computed)
+model  qH: short=H type=stock text=h value=3000 value_expr=3000 unit=\m  sigfigs=3 decimals=2 axis=[2999.7,3000](computed)
+model  qG: short=G type=constant text=g value=10 value_expr=10 unit=\m \per \s \squared  sigfigs=3 decimals=0 axis=[0,10](computed)
+model  qS: short=S type=constant text=s value=0.5 value_expr=0.5 unit=\m  sigfigs=2 decimals=3 axis=[0,0.5](computed)
+model  qZ: short=Z type=constant text=z value=0.000123 value_expr=0.000123 unit=\m  sigfigs=2 decimals=2 axis=[0,0.00014](computed)
+model  qB: short=B type=constant text=b value=12345678 value_expr=12345678 unit=\m  sigfigs=2 decimals=0 axis=[0,14000000](computed)
+model  qI: short=I type=constant text=i value=3000 value_expr=3000 unit=\m  sigfigs=3 decimals=1 axis=[0,3000](computed)
+model  qK: short=K type=constant text=k value=6 value_expr=2*3 unit=\m  sigfigs=3 decimals=2 axis=[0,6](computed)
+model  qW: short=W type=constant text=w value=2.25 value_expr=2.25 unit=\m  sigfigs=2 decimals=1 axis=[0,2.25](computed)
+=== Invalid values ===
+! Package numodel Error: decimals = '-1' is not a whole number from 0; the variable is rounded to its significant figures.
+For immediate help type H <return>.
+ ...                                              
+l. ...\mvar[decimals=-1]{A}{a}{1}{\m}{2}{constant}
+decimals is the number of decimals, such as 0 or 2.
+! Package numodel Error: decimals = '1,5' is not a whole number from 0; the variable is rounded to its significant figures.
+For immediate help type H <return>.
+ ...                                              
+l. ......decimals={1,5}]{B}{b}{1}{\m}{2}{constant}
+decimals is the number of decimals, such as 0 or 2.
+! Package numodel Error: decimals = '1.5' is not a whole number from 0; the variable is rounded to its significant figures.
+For immediate help type H <return>.
+ ...                                              
+l. ......r[decimals=1.5]{C}{c}{1}{\m}{2}{constant}
+decimals is the number of decimals, such as 0 or 2.
+! Package numodel Error: decimals = 'two' is not a whole number from 0; the variable is rounded to its significant figures.
+For immediate help type H <return>.
+ ...                                              
+l. ......r[decimals=two]{D}{d}{1}{\m}{2}{constant}
+decimals is the number of decimals, such as 0 or 2.
+dec after an error: [][][][]
+a falls back to 2 figures: same
+=== End ===
+(m017-decimals.aux)

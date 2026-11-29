@@ -555,7 +555,7 @@ function C.build(spec)
         for _, x in ipairs({ a, b, c, d, e, f }) do vl[#vl + 1] = x end
         vl[#vl + 1] = leaf("Min" .. n, 3, ext80(v.min or 0))
         vl[#vl + 1] = leaf("Max" .. n, 3, ext80(v.max or 10))
-        vl[#vl + 1] = leaf("Decimals" .. n, 0, string.char(v.decimals or 2))
+        vl[#vl + 1] = leaf("Decimals" .. n, 0, string.char(math.min(v.decimals or 2, 255)))
     end
     find(items, "VarList")[4] = vl
 
@@ -612,7 +612,7 @@ local function object_xml(tag, o)
         "      <fontsize>12</fontsize>",
         "      <unit>" .. xml_esc(o.unit) .. "</unit>",
         "      <description></description>",
-        "      <decimals>2</decimals>",
+        "      <decimals>" .. (o.decimals or 2) .. "</decimals>",
         "      <showdisplay>" .. tostring(o.showdisplay ~= false) .. "</showdisplay>",
         "      <showlabel>" .. tostring(o.showlabel ~= false) .. "</showlabel>",
         "      <labelpos>south</labelpos>",
@@ -845,7 +845,7 @@ function C.graphic_xml(p, r, g, opts, note)
     local function base(n)
         local v = var[n]
         local u = numodel.plain_unit(v.unit)
-        return { var = n, label = names[n], unit = u,
+        return { var = n, label = names[n], unit = u, decimals = v.decimals,
             min = v.axis_min and num_text(v.axis_min),
             max = v.axis_max and num_text(v.axis_max) }
     end
@@ -1150,7 +1150,7 @@ function C.from_model(p, opts)
         -- Coach's axis range for the variable: the range of its
         -- graph in the document (\diagrammodel), else Coach's 0..10.
         vars[#vars + 1] = { name = r.names[v.name], unit = unit,
-            min = v.axis_min, max = v.axis_max }
+            min = v.axis_min, max = v.axis_max, decimals = v.decimals }
     end
     local graphic_xml
     if opts.mode == "graphic" then

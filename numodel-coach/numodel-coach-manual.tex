@@ -238,7 +238,10 @@ text. Display math, tables and pictures are not converted.
     drawn gets the range a diagram of its computed series would have
     (the same rounding to whole ticks); only a model that was never
     computed keeps Coach's default 0 to 10. Call \cs{coachmodel} after
-    \cs{computemodel} and the diagrams. Coach shows two decimals.
+    \cs{computemodel} and the diagrams. Coach shows a variable with the
+    number of decimals of its \texttt{decimals} key (\cs{mvar}), in the
+    variable list and in the graphical model; without the key, two
+    decimals.
   \item \emph{Names}: the display name without formatting
     (|F_{\text{res}}| becomes \texttt{F\_res}, |\Delta t|
     becomes \texttt{Δt}, |\lambda| \texttt{λ}). Names Coach does not

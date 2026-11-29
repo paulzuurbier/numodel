@@ -1,0 +1,62 @@
+This is a generated file for the l3build validation system.
+Don't change this file in any respect.
+=== VarList: t 2, dt 2 (default), A 0, k 3, Q 1 ===
+Package numodel-coach Info: Wrote Coach activity 'dec.cma7'.
+  Name1=t
+  Decimals1=2
+  Name2=dt
+  Decimals2=2
+  Name3=V_A
+  Decimals3=0
+  Name4=k
+  Decimals4=3
+  Name5=Q
+  Decimals5=1
+=== mode=graphic: <decimals> per object ===
+Package numodel-coach Info: Wrote Coach activity 'dec-graphic.cma7'.
+<Independent locked="false">
+<label>t</label>
+<decimals>2</decimals>
+<State locked="false">
+<label>V_A</label>
+<decimals>0</decimals>
+<Constant locked="false">
+<label>k</label>
+<decimals>3</decimals>
+<Aux locked="false" external_var="" external_indvar="" external_table="">
+<label>Q</label>
+<decimals>1</decimals>
+<Flow locked="false">
+<label>Stroom_1</label>
+<decimals>2</decimals>
+<Relation locked="false">
+<label>Relatie_1</label>
+<decimals>2</decimals>
+<Relation locked="false">
+<label>Relatie_2</label>
+<decimals>2</decimals>
+<Relation locked="false">
+<label>Relatie_3</label>
+<decimals>2</decimals>
+=== graphic-style=tight: the flow Q has its 1 ===
+Package numodel-coach Info: Wrote Coach activity 'dec-tight.cma7'.
+<Independent locked="false">
+<label>t</label>
+<decimals>2</decimals>
+<State locked="false">
+<label>V_A</label>
+<decimals>0</decimals>
+<Constant locked="false">
+<label>k</label>
+<decimals>3</decimals>
+<Flow locked="false">
+<label>Q</label>
+<decimals>1</decimals>
+<Relation locked="false">
+<label>Relatie_1</label>
+<decimals>2</decimals>
+<Relation locked="false">
+<label>Relatie_2</label>
+<decimals>2</decimals>
+=== End ===
+(c008-decimals.aux)
