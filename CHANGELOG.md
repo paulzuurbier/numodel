@@ -11,6 +11,13 @@ and the bundle adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.15.0] — 2026-11-30
+
+A variable can be shown with a fixed number of decimals instead of its
+significant figures (`\mvar[decimals=d]`), in the document, in the
+model file and in Coach. The manual introduces the web app Modelleren,
+which opens and saves numodel's model files.
+
 ### numodel
 
 #### Added
@@ -42,6 +49,10 @@ and the bundle adheres to [Semantic Versioning](https://semver.org/).
 - A variable's `decimals` key sets its decimals in Coach, in the
   variable list and as `<decimals>` in the graphical model; without the
   key Coach keeps 2. Regression test `c008-decimals`.
+
+### numodel-plot
+
+Version-sync release; no functional changes.
 
 ## [0.14.0] — 2026-11-28
 
