@@ -1974,6 +1974,16 @@ any |\copymodel|, |[replace]|, |before=|/|after=| and |\mremoverule|,
 not the steps.  Other programs can read and write the same files; the
 format is specified below.
 
+\textbf{The modelling app.}  The web app \emph{Modelleren},
+\url{https://modelleren.toetswikkels.nl/}, is made for these files.  In
+the browser, pupils build and run a numerical model: they type the
+rules in Coach's language (or its English variant), see the text model
+and the graphical model side by side, and the results as a graph and
+a table.  The app opens a file written by |\exportmodel| and saves
+the model in the same format, so a model goes from a worksheet to the
+app and back with nothing lost: read back with |\input|, it gives the
+same text model, diagram and results.
+
 \DescribeMacro{\exportmodel}
 |\exportmodel[<keys>]{<name>}| writes the current model, or the one
 given by |prefix=|, to \meta{dir}/\meta{name}|.tex| (no extension is

@@ -31,6 +31,11 @@ and the bundle adheres to [Semantic Versioning](https://semver.org/).
   `blank`; the format version stays 1.
 - Regression test `m017-decimals`; `m016-export` covers the key.
 
+#### Documentation
+- The section "Model files" introduces the web app Modelleren
+  (https://modelleren.toetswikkels.nl/), which opens and saves these
+  files.
+
 ### numodel-coach
 
 #### Changed
