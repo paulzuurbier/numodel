@@ -226,7 +226,7 @@ return {
         --    a gap S1 would be at col 0, Pout at 1, J at 2, S2 at 3 —
         --    visually [S1][Pout][J][S2] looks like a between flow.
         --    With the gap we expect an empty col 2 and the second
-        --    group shifted right by one cell.
+        --    group shifted right by one cell.  In every style.
         ----------------------------------------------------------------
         p = setup("w9", {
             { name = "Dt",   type = "system",   text = "dt" },

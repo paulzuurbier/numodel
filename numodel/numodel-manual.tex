@@ -418,9 +418,12 @@ every |\graphicmodel|, in these steps:
   inflow valve, stock, between valve, stock, \ldots, outflow valve
   \end{quote}
   A valve always stands directly left or right of its stock, so flows
-  run from left to right.  When a block starting with an inflow valve
-  follows a block ending in an outflow valve, one column stays empty:
-  two adjacent valves would read as a between-flow.  With $w$ the width
+  run from left to right.  The block goes in the first place where all
+  its cells are free, so nothing comes between its valves and stocks.
+  When a block starting with an open inflow (from outside the model)
+  would follow an open outflow, one column stays empty: two adjacent
+  valves would read as a between-flow.  This also holds next to a
+  stock with a fixed position.  With $w$ the width
   of the whole row, it starts in column $\max(c,w)-w$, so a stock row
   narrower than the constants ends under the last constant.
 \item \emph{Auxiliaries.}  They go on row~1 in the order of their
@@ -518,6 +521,16 @@ columns next to it, on its own row.  Positions may be negative: a
 variable can go left of column~0 or below row~0.  When something ends
 up left of column~0 (also the inflow valve of a stock in column~0), the
 whole diagram moves to the right so that its columns start at~0.
+Fixed variables that end up on the same spot, or a fixed variable where a
+valve of a fixed stock goes, are drawn as asked, with a warning in the
+log (less than three quarters of a column or row apart counts as the
+same spot).
+
+\paragraph{Size of the elements.}  A stock and a circle grow with the
+name inside, up to a maximum: a stock at most 0.8 of a grid column wide,
+a circle at most 0.7 of a column across (both scale with
+|graphscalex|).  A longer name runs over the edge of the shape; choose
+a shorter one, or an |alias|.
 
 A position need not be a whole number: |gridx=1.5| puts a variable
 exactly between columns 1 and~2, for instance centred above two

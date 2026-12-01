@@ -25,6 +25,23 @@ and the bundle adheres to [Semantic Versioning](https://semver.org/).
 - `\<name>gridx` and `\<name>gridy` are empty for a variable without a
   position, instead of `-1`. `numodel.dump_layout` prints an empty
   value as well.
+- Placement: a chain of stocks with its valves is placed as one block,
+  in the first place where all its cells are free. Before, a fixed
+  variable could end up between a valve and its stock, with the pipe
+  drawn through it.
+- Placement: the empty column between an open outflow and a following
+  open inflow now also applies next to a stock with a fixed position.
+- An outflow with a cloud (`flowarrow-cloud-tip`) ends 4em past the
+  valve, as one without (was 5em): the cloud takes its length from the
+  pipe.
+- Stocks and circles grow with their name up to a maximum: a stock at
+  most 0.8 of a grid column wide, a circle at most 0.7 of a column
+  across. A longer name runs over the edge of the shape.
+
+#### Added
+- A warning when fixed positions overlap: two fixed variables on the
+  same spot, or a fixed variable where a valve of a fixed stock goes.
+  `numodel.dump_layout` lists them under `overlaps:`.
 
 ## [0.15.0] — 2026-11-30
 

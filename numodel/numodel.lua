@@ -1222,6 +1222,22 @@ local function set_valve_pos(m, keep_natural, name, gx, gy)
     end
 end
 
+-- Fixed positions on the same spot: two fixed variables, or a fixed
+-- variable where a valve of a fixed stock goes.  Less than 3/4 of a
+-- cell apart in both directions counts (automatic elements keep at
+-- least that distance).  Recorded in m.overlaps ({ x, y, a, b }: the
+-- spot and the two elements, as layout names) and reported by
+-- auto_layout; drawn as asked.
+local function note_overlap(m, gx, gy, what)
+    for _, f in ipairs(m.fixed_spots) do
+        if math.abs(f.x - gx) < 0.75 and math.abs(f.y - gy) < 0.75 then
+            m.overlaps[#m.overlaps + 1] = { x = gx, y = gy, a = f.id, b = what }
+            break
+        end
+    end
+    m.fixed_spots[#m.fixed_spots + 1] = { id = what, x = gx, y = gy }
+end
+
 local function valve_unplaced(m, keep_natural, name)
     if keep_natural and not name:find("__ub$") then
         return (m.layout[name] or {}).vpos_x == nil
@@ -1235,6 +1251,8 @@ function M.populate_occupied(p)
     local m = ensure_meta(p)
     m.occupied = {}
     m.layout   = {}
+    m.overlaps = {}
+    m.fixed_spots = {}
     -- Reset layout to user-supplied gridx/gridy (mirrors gridxinit copy
     -- at the top of \__numodel_build_graphic).  A variable with gridx
     -- but no gridy goes on the row of its type.
@@ -1254,6 +1272,7 @@ function M.populate_occupied(p)
     -- Register every non-system var whose user gridx is set.
     for name, meta in var_iter(m) do
         if meta.type ~= "system" and meta.gridx_init ~= nil then
+            note_overlap(m, meta.gridx_init, m.layout[name].gridy, name)
             occupy(m, meta.gridx_init, m.layout[name].gridy, name)
         end
     end
@@ -1524,10 +1543,19 @@ function M.auto_layout(p, diagram_style, max_gridx)
     -- Stocks linked by a between-flow are placed together as one chain
     -- so the continuous between-flow arrow stays straight.
     local cursor = 0
+    -- On trial (strict) a chain must fit as one block: every cell free.
+    local strict, strict_ok = false, true
+    local function take(gx)
+        if strict then
+            if m.occupied[cell_key(gx, 0)] then strict_ok = false end
+            return gx
+        end
+        return next_free(gx, 0)
+    end
     local function place_stock(s)
         local sv = F.stock_valve[s] or F.stock_phantom_valve[s]
         if sv then
-            cursor = next_free(cursor, 0)
+            cursor = take(cursor)
             occupy(m, cursor, 0, s .. "__sv")
             local L = m.layout[s] or {}
             L.sv_gridx = cursor
@@ -1537,12 +1565,12 @@ function M.auto_layout(p, diagram_style, max_gridx)
             local ifv = F.inflow[s]
             if ifv and not F.return_flow[ifv]
                and valve_unplaced(m, keep_natural, ifv) then
-                cursor = next_free(cursor, 0)
+                cursor = take(cursor)
                 set_valve_pos(m, keep_natural, ifv, cursor)
                 cursor = cursor + 1
             end
         end
-        cursor = next_free(cursor, 0)
+        cursor = take(cursor)
         set_layout(m, s, cursor, 0, "stock")
         occupy(m, cursor, 0, s)
         cursor = cursor + 1
@@ -1558,13 +1586,13 @@ function M.auto_layout(p, diagram_style, max_gridx)
                             or (F.outvalve_for[ofv] == nil
                                 and F.between_valve[ofv] == nil)
             if is_primary then
-                cursor = next_free(cursor, 0)
+                cursor = take(cursor)
                 set_valve_pos(m, keep_natural, ofv, cursor)
                 cursor = cursor + 1
             end
         end
         if F.stock_phantom_outvalve[s] then
-            cursor = next_free(cursor, 0)
+            cursor = take(cursor)
             occupy(m, cursor, 0, s .. "__so")
             local L = m.layout[s] or {}
             L.so_gridx = cursor
@@ -1588,45 +1616,143 @@ function M.auto_layout(p, diagram_style, max_gridx)
             if x ~= mid then reserve(x, row, fv .. "__rv") end
         end
     end
+    -- Open flow ends: an inflow from outside (a cloud or a loose pipe
+    -- end) or an outflow to outside.  An open outflow and an open
+    -- inflow that face each other on one row need an empty column
+    -- between their valves, or the two pipes read as one flow.  Derived
+    -- from the placement so far (a fixed stock whose valves are not
+    -- placed yet: next to it).  Lists of { x, y, k }.
+    local function valve_cell(fv)
+        local L = m.layout[fv]
+        if not L then return nil end
+        if keep_natural and not fv:find("__ub$") then
+            return L.vpos_x, L.vpos_y or 0
+        end
+        return L.gridx, L.gridy
+    end
+    local function open_ends()
+        local ins, outs = {}, {}
+        local function add(list, kind, x, y)
+            if x and y then
+                list[#list + 1] = { x = x, y = y,
+                                    k = kind .. tex_coord(x) .. "," .. tex_coord(y) }
+            end
+        end
+        for name, meta in var_iter(m) do
+            local L = m.layout[name]
+            if meta.type == "stock" and L and L.gridx and L.gridy then
+                local fixed = meta.gridx_init ~= nil
+                local gx, gy = L.gridx, L.gridy
+                if F.stock_valve[name] or F.stock_phantom_valve[name] then
+                    if L.sv_gridx then add(ins, "i", L.sv_gridx, L.sv_gridy or gy)
+                    elseif fixed then add(ins, "i", gx - 1, gy) end
+                else
+                    local ifv = F.inflow[name]
+                    if ifv and not F.return_flow[ifv]
+                       and F.between_target[ifv] ~= name
+                       and (F.valve_for[ifv] == name
+                            or F.valve_for[ifv] == nil) then
+                        local vx, vy = valve_cell(ifv)
+                        if vx and vy then add(ins, "i", vx, vy)
+                        elseif fixed then add(ins, "i", gx - 1, gy) end
+                    end
+                end
+                local next_x = gx + 1
+                local ofv = F.outflow[name]
+                if ofv and not F.return_flow[ofv]
+                   and (F.outvalve_for[ofv] == name
+                        or F.between_valve[ofv] == name
+                        or (F.outvalve_for[ofv] == nil
+                            and F.between_valve[ofv] == nil)) then
+                    if F.between_valve[ofv] == nil then
+                        local vx, vy = valve_cell(ofv)
+                        if vx and vy then add(outs, "o", vx, vy)
+                        elseif fixed then add(outs, "o", gx + 1, gy) end
+                    end
+                    next_x = next_x + 1
+                end
+                if F.stock_phantom_outvalve[name] then
+                    if L.so_gridx then add(outs, "o", L.so_gridx, L.so_gridy or gy)
+                    elseif fixed then add(outs, "o", next_x, gy) end
+                end
+            end
+        end
+        return ins, outs
+    end
+    -- An open outflow at o and an open inflow at i face each other
+    -- without an empty column between them.
+    local function facing(o, i)
+        local d = i.x - o.x
+        return d > 0 and d < 2 - 1e-9 and math.abs(i.y - o.y) < 0.75
+    end
+    local function copy_state()
+        local layout, occupied = {}, {}
+        for k, L in pairs(m.layout) do
+            local c = {}
+            for a, b in pairs(L) do c[a] = b end
+            layout[k] = c
+        end
+        for k, v in pairs(m.occupied) do occupied[k] = v end
+        return layout, occupied
+    end
+    -- Does the chain fit as one block from column x on row 0?  Placed on
+    -- trial and undone.
+    local function fits(chain, x)
+        local saved_layout, saved_occupied = copy_state()
+        local saved_cursor = cursor
+        local ins0, outs0 = open_ends()
+        strict, strict_ok, cursor = true, true, x
+        for _, s in ipairs(chain) do place_stock(s) end
+        local ok = strict_ok
+        if ok then
+            local old = {}
+            for _, e in ipairs(ins0) do old[e.k] = true end
+            for _, e in ipairs(outs0) do old[e.k] = true end
+            local ins, outs = open_ends()
+            for _, i in ipairs(ins) do
+                for _, o in ipairs(outs) do
+                    if (not old[i.k] or not old[o.k]) and facing(o, i) then
+                        ok = false
+                    end
+                end
+            end
+        end
+        strict = false
+        m.layout, m.occupied, cursor = saved_layout, saved_occupied, saved_cursor
+        return ok
+    end
+    local function find_block(chain, from)
+        for x = from, from + 1000 do
+            if fits(chain, x) then return x end
+        end
+        return from
+    end
     local function stock_phase(first)
         cursor = first
         local placed_stocks = {}
-        -- True when the previous chain on this row ended with a
-        -- non-between outflow valve.  When the next chain starts with
-        -- an inflow / sv valve the two adjacent valves would visually
-        -- merge into a between-flow, so we insert one empty grid cell
-        -- between them.
-        local last_outflow = false
         for name, meta in var_iter(m) do
             if meta.gridx_init == nil and meta.type == "stock"
                and not placed_stocks[name] then
                 local chain   = build_chain(chain_head(name))
                 local total_w = chain_width(chain)
-                local s1      = chain[1]
                 local closing = closing_flow(chain)
-                local has_prefix =
-                    F.stock_valve[s1] ~= nil
-                 or F.stock_phantom_valve[s1] ~= nil
-                 or (F.inflow[s1] ~= nil
-                     and not F.return_flow[F.inflow[s1]]
-                     and valve_unplaced(m, keep_natural, F.inflow[s1]))
-                local gap = (last_outflow and has_prefix and cursor > 0)
-                            and 1 or 0
                 if wrap and total_w > max_gridx then
                     warn_oversized_chain(chain, total_w)
                 end
+                -- A chain is placed as one block, so that nothing comes
+                -- between its stocks and valves, and not with an open
+                -- inflow right after an open outflow.
+                local x = find_block(chain, cursor)
                 -- A chain with a return flow starts a row of its own:
                 -- the row above it must be free for the return valve,
                 -- so one more row stays open.
                 if wrap and cursor > 0
-                   and (closing or cursor + gap + total_w > max_gridx) then
+                   and (closing or x + total_w > max_gridx) then
                     shift_up_at_or_above(m, 0)
                     if closing then shift_up_at_or_above(m, 1) end
-                    cursor = 0
-                    gap = 0
-                    last_outflow = false
+                    x = find_block(chain, 0)
                 end
-                cursor = cursor + gap
+                cursor = x
                 for _, s in ipairs(chain) do
                     place_stock(s)
                     placed_stocks[s] = true
@@ -1635,18 +1761,6 @@ function M.auto_layout(p, diagram_style, max_gridx)
                     place_return(closing, m.layout[chain[1]].gridx,
                         m.layout[chain[#chain]].gridx, 0)
                 end
-                local sn  = chain[#chain]
-                local ofv = F.outflow[sn]
-                -- Only the chain that actually placed the outflow valve
-                -- (= the chain whose tail owns it in outvalve_for) needs
-                -- a gap before a following chain.  Shared outflows where
-                -- this chain was an extra source leave the valve cell to
-                -- the primary's chain and add no trailing valve here.
-                last_outflow = (ofv ~= nil
-                           and F.between_valve[ofv] == nil
-                           and (F.outvalve_for[ofv] == sn
-                                or F.outvalve_for[ofv] == nil))
-                           or F.stock_phantom_outvalve[sn] ~= nil
             end
         end
     end
@@ -1756,6 +1870,12 @@ function M.auto_layout(p, diagram_style, max_gridx)
         end
     end
 
+    -- How set_valve_pos marks the cell of the valve of flow fv.
+    local function valve_id(fv)
+        if keep_natural and not fv:find("__ub$") then return fv .. "__v" end
+        return fv
+    end
+
     -- 4. Valves for stocks with manual gridx, on the same terms as for
     -- automatic stocks: a shared valve goes with its primary stock, and
     -- an unnamed outflow valve after a named one.
@@ -1766,6 +1886,7 @@ function M.auto_layout(p, diagram_style, max_gridx)
             local sv = F.stock_valve[name] or F.stock_phantom_valve[name]
             if sv then
                 local gx = stock_gx - 1
+                note_overlap(m, gx, stock_gy, name .. "__sv")
                 occupy(m, gx, stock_gy, name .. "__sv")
                 local L = m.layout[name] or {}
                 L.sv_gridx = gx
@@ -1779,6 +1900,7 @@ function M.auto_layout(p, diagram_style, max_gridx)
                         or F.between_target[ifv] == name
                         or (F.valve_for[ifv] == nil
                             and F.between_target[ifv] == nil)) then
+                    note_overlap(m, stock_gx - 1, stock_gy, valve_id(ifv))
                     set_valve_pos(m, keep_natural, ifv,
                                   stock_gx - 1, stock_gy)
                 end
@@ -1791,17 +1913,42 @@ function M.auto_layout(p, diagram_style, max_gridx)
                     or (F.outvalve_for[ofv] == nil
                         and F.between_valve[ofv] == nil)) then
                 if valve_unplaced(m, keep_natural, ofv) then
+                    note_overlap(m, next_x, stock_gy, valve_id(ofv))
                     set_valve_pos(m, keep_natural, ofv, next_x, stock_gy)
                 end
                 next_x = next_x + 1
             end
             if F.stock_phantom_outvalve[name] then
+                note_overlap(m, next_x, stock_gy, name .. "__so")
                 occupy(m, next_x, stock_gy, name .. "__so")
                 local L = m.layout[name] or {}
                 L.so_gridx = next_x
                 L.so_gridy = stock_gy
                 m.layout[name] = L
             end
+        end
+    end
+
+    -- Report overlapping fixed positions.
+    local function describe(id)
+        local base, kind = id:match("^(.-)__(%a+)$")
+        local short = function(n)
+            return n:sub(1, #p) == p and n:sub(#p + 1) or n
+        end
+        if kind == "sv" then return "the inflow valve of " .. short(base) end
+        if kind == "so" then return "the outflow valve of " .. short(base) end
+        if kind == "v" then return "the valve of " .. short(base) end
+        if kind == "rv" then return "the return flow of " .. short(base) end
+        return short(id)
+    end
+    for _, o in ipairs(m.overlaps) do
+        local msg = string.format(
+            "fixed positions overlap at (%s,%s): %s and %s.",
+            tex_coord(o.x), tex_coord(o.y), describe(o.a), describe(o.b))
+        if texio and texio.write_nl then
+            texio.write_nl("Package numodel Warning: " .. msg)
+        else
+            io.stderr:write("[numodel] " .. msg .. "\n")
         end
     end
 
@@ -2114,6 +2261,13 @@ function M.dump_layout(p)
         out[#out+1] = string.format(
             "  %s -> %s bend=%s tgt_is_valve=%s",
             c.src, c.tgt, c.bend, tostring(c.tgt_is_valve))
+    end
+    if m.overlaps and #m.overlaps > 0 then
+        out[#out+1] = "overlaps:"
+        for _, o in ipairs(m.overlaps) do
+            out[#out+1] = string.format("  %s,%s %s %s",
+                tex_coord(o.x), tex_coord(o.y), o.a, o.b)
+        end
     end
     out[#out+1] = ""
     return table.concat(out, "\n")

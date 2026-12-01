@@ -4123,6 +4123,45 @@ end
       }
   }
 
+% --- Label of a node, with a maximum size ---
+% A node grows with its label, but not without limit: a stock at most
+% 0.8 of a grid cell wide, a circle at most 0.7 of a cell across (both
+% follow graphscalex).  A wider label keeps that width and runs over
+% the edge of the shape on both sides; a shorter name is the remedy.
+% #1 = stock | circle, #2 = the label.
+\box_new:N \l__numodel_cap_box
+\dim_new:N \l__numodel_cap_dim
+\dim_new:N \l__numodel_cap_ht_dim
+\cs_new_protected:Npn \__numodel_cap:nn #1 #2
+  {
+    \hbox_set:Nn \l__numodel_cap_box {#2}
+    \str_if_eq:nnTF {#1} { stock }
+      {
+        % inner sep 0.3333em on both sides
+        \dim_set:Nn \l__numodel_cap_dim
+          { \fp_to_dim:n { \dgridx cm * 0.8 } - 0.6667em }
+      }
+      {
+        % a circle around the label box: diameter = diagonal + 2 * 2pt
+        \dim_set:Nn \l__numodel_cap_ht_dim
+          { \box_ht:N \l__numodel_cap_box + \box_dp:N \l__numodel_cap_box }
+        \dim_set:Nn \l__numodel_cap_dim
+          {
+            \fp_to_dim:n
+              {
+                sqrt ( max ( ( \dgridx cm * 0.7 - 4pt ) ^ 2
+                             - \l__numodel_cap_ht_dim ^ 2 , 0 ) )
+              }
+          }
+      }
+    \dim_compare:nNnTF { \box_wd:N \l__numodel_cap_box } > \l__numodel_cap_dim
+      {
+        \hbox_to_wd:nn \l__numodel_cap_dim
+          { \hss \box_use:N \l__numodel_cap_box \hss }
+      }
+      { \box_use:N \l__numodel_cap_box }
+  }
+
 % --- Helper: append a valve node to the deferred valves_tl ---
 % Renders \node[<valve-style>] (id) at (x,y) {<label>}; later in the
 % picture so the white fill overlays the flow arrow underneath.
@@ -4135,7 +4174,10 @@ end
         (#1) ~ \exp_not:n{at} ~ (#2 , ~ #3) ~
         {
           \bool_if:NTF \l__numodel_valve_label_bool
-            { \exp_not:N $ \exp_not:V #4 \exp_not:N $ }
+            {
+              \exp_not:N \__numodel_cap:nn { circle }
+                { \exp_not:N $ \exp_not:V #4 \exp_not:N $ }
+            }
             { }
         } ;
       }
@@ -4231,7 +4273,10 @@ end
         \exp_not:N \node ~ [\exp_not:n{stock}] ~
         (#1) ~ \exp_not:n{at} ~
         ( \use:c{#1 gridx} , ~ \use:c{#1 gridy} ) ~
-        { \exp_not:N $ \exp_not:V \l__numodel_tmp_tl \exp_not:N $ } ;
+        {
+          \exp_not:N \__numodel_cap:nn { stock }
+            { \exp_not:N $ \exp_not:V \l__numodel_tmp_tl \exp_not:N $ }
+        } ;
       }
   }
 
@@ -4376,7 +4421,10 @@ end
         \exp_not:N \node ~ [\exp_not:n{aux}] ~
         (#1) ~ \exp_not:n{at} ~
         ( \use:c{#1 gridx} , ~ \use:c{#1 gridy} ) ~
-        { \exp_not:N $ \exp_not:V \l__numodel_tmp_tl \exp_not:N $ } ;
+        {
+          \exp_not:N \__numodel_cap:nn { circle }
+            { \exp_not:N $ \exp_not:V \l__numodel_tmp_tl \exp_not:N $ }
+        } ;
       }
   }
 
@@ -4387,7 +4435,10 @@ end
         \exp_not:N \constnode
         {#1}
         { \use:c{#1 gridx} , ~ \use:c{#1 gridy} }
-        { \exp_not:N $ \exp_not:V \l__numodel_tmp_tl \exp_not:N $ }
+        {
+          \exp_not:N \__numodel_cap:nn { circle }
+            { \exp_not:N $ \exp_not:V \l__numodel_tmp_tl \exp_not:N $ }
+        }
       }
   }
 
@@ -5159,14 +5210,16 @@ end
 
 % === Macro: flow pipe with valve (outflow) ===
 % Mirror of \flowarrow.  The arrow always ends at the same offset
-% past the valve coordinate; passing a non-blank optional argument
-% switches to the cloud-tipped variant (cloud at the open end).
+% past the valve coordinate, 4em, with or without a cloud: the cloud
+% takes its length from the pipe, so it needs no room of its own.
+% Passing a non-blank optional argument switches to the cloud-tipped
+% variant (cloud at the open end).
 % Usage: \flowoutarrow[<any>]{<stock-node>}{<valve-coord>}
 \NewDocumentCommand{\flowoutarrow}{ O{} m m }{%
 	\IfBlankTF{#1}{%
 		\draw[\nmflowtip] (#2.east) -- ([xshift=4em]#3);%
 	}{%
-		\draw[\nmflowtipcloudout] (#2.east) -- ([xshift=5em]#3);%
+		\draw[\nmflowtipcloudout] (#2.east) -- ([xshift=4em]#3);%
 	}%
 }
 

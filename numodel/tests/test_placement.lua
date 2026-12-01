@@ -130,6 +130,44 @@ return {
         ctx.assert_eq("empty from TeX is automatic", "(2,1)", pos(p, "K"))
 
         ----------------------------------------------------------------
+        -- 6b. A chain is placed as one block: nothing between its valve
+        --     and its stock.  Skydiver: H fixed, chain A -> V automatic;
+        --     H drains through V (stock as flow, unnamed outflow valve).
+        --     The open outflow of H and the open inflow of V keep an
+        --     empty column between them; in forrester (clouds) too.
+        ----------------------------------------------------------------
+        local sky_vars = function(x)
+            return { {"V",S}, {"H",S,x,0}, {"A",A} }
+        end
+        local sky_rules = { {"V", "V + A*Dt"}, {"H", "H - V*Dt"} }
+        p = setup("sky1", sky_vars(1), sky_rules)
+        numodel.compute_layout(p, "tight", 0)
+        ctx.assert_eq("block: valve of H", 2, field(p, "H", "so_gridx"))
+        ctx.assert_eq("block: A after a gap", "(4,0)", pos(p, "A"))
+        ctx.assert_eq("block: V next to A", "(5,0)", pos(p, "V"))
+        p = setup("sky0", sky_vars(0), sky_rules)
+        numodel.compute_layout(p, "tight", 0)
+        ctx.assert_eq("gap after the open outflow", "(3,0)", pos(p, "A"))
+        ctx.assert_eq("V", "(4,0)", pos(p, "V"))
+        numodel.compute_layout(p, "forrester", 0)
+        ctx.assert_eq("forrester: V", "(4,0)", pos(p, "V"))
+        ctx.assert_eq("no overlaps", 0, #numodel.models[p].overlaps)
+
+        ----------------------------------------------------------------
+        -- 6c. Overlapping fixed positions are recorded (and reported).
+        ----------------------------------------------------------------
+        p = setup("ovl", { {"P",A,1,1}, {"Q",A,1,1} })
+        numodel.compute_layout(p, "tight", 0)
+        local o = numodel.models[p].overlaps[1] or {}
+        ctx.assert_eq("two on one cell",
+            "1,1 P Q", string.format("%s,%s %s %s", o.x, o.y, o.a, o.b))
+        p = setup("ovl2", { {"H",S,1,0}, {"V",S}, {"W",A,2,0} }, sky_rules)
+        numodel.compute_layout(p, "tight", 0)
+        o = numodel.models[p].overlaps[1] or {}
+        ctx.assert_eq("on the valve cell of a fixed stock",
+            "2,0 W H__so", string.format("%s,%s %s %s", o.x, o.y, o.a, o.b))
+
+        ----------------------------------------------------------------
         -- 6b. A position that is not a whole number: drawn exactly,
         --     taking the nearest cell, or both from 1/4 to 3/4.
         ----------------------------------------------------------------
