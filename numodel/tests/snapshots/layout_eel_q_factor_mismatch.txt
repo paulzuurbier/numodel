@@ -1,7 +1,7 @@
 prefix=ee
 vars:
-  eeT: type=system text=t gridx=-1 gridy=-1 role= vpos_x= vpos_y=
-  eeDt: type=system text=dt gridx=-1 gridy=-1 role= vpos_x= vpos_y=
+  eeT: type=system text=t gridx= gridy= role= vpos_x= vpos_y=
+  eeDt: type=system text=dt gridx= gridy= role= vpos_x= vpos_y=
   eeEel: type=stock text=Eel gridx=0 gridy=0 role=stock vpos_x= vpos_y=
   eeQ: type=stock text=Q gridx=4 gridy=0 role=stock vpos_x= vpos_y=
   eeP: type=aux text=P gridx=3 gridy=0 role=inflow-valve vpos_x= vpos_y=

@@ -101,8 +101,8 @@ function ctx.apply_fixture(fx)
         numodel.set_meta(p, v.name, {
             type  = v.type,
             text  = v.text or v.name,
-            gridx = v.gridx or -1,
-            gridy = v.gridy or -1,
+            gridx = v.gridx,
+            gridy = v.gridy,
         })
     end
     for _, r in ipairs(fx.rules or {}) do

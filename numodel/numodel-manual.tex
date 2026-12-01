@@ -514,8 +514,10 @@ variable stays in that cell.  With only \texttt{gridx} it goes on the row of
 its type; |gridy| alone has no effect.  Automatic elements skip the
 occupied cell, a fixed variable does not count in $c$ or~$a$, and with
 |gridmaxx| rows move past it.  The valves of a fixed stock go in the
-columns next to it, on its own row; for a stock in column~0 the whole
-diagram moves one column to the right.
+columns next to it, on its own row.  Positions may be negative: a
+variable can go left of column~0 or below row~0.  When something ends
+up left of column~0 (also the inflow valve of a stock in column~0), the
+whole diagram moves to the right so that its columns start at~0.
 
 A position need not be a whole number: |gridx=1.5| puts a variable
 exactly between columns 1 and~2, for instance centred above two
@@ -995,8 +997,9 @@ Optional \meta{keys}:
   call.
 \item[\texttt{gridx}, \texttt{gridy}] Manual placement in the
   |\graphicmodel| grid: a number of columns or rows, not necessarily
-  whole (|1.5|, or |{1,5}| with a decimal comma); $-1$ leaves the slot
-  to auto-layout (default).  See Section~\ref{sec:placement}.
+  whole (|1.5|, or |{1,5}| with a decimal comma), negative allowed.
+  Without the key the slot is left to auto-layout (default).  See
+  Section~\ref{sec:placement}.
 \item[\texttt{alias}] Math-mode token list that replaces the
   entire \emph{initial values} cell.
 \item[\texttt{aliasleft}, \texttt{aliasright}] Replace just the
@@ -1795,7 +1798,7 @@ Each |\mvar| call generates a family of accessor macros named
   for a variable without start value from step~1, as step~0 holds 0.
   Defined by |\computemodel|.
 \item[\texttt{gridx}, \texttt{gridy}] Manual placement coordinates
-  in the Forrester grid; $-1$ if left to auto-layout.
+  in the Forrester grid; empty if left to auto-layout.
 \item[\texttt{alias}, \texttt{aliasleft}, \texttt{aliasright}]
   Override tokens for the \emph{initial values} cell layout.
   |aliasright| replaces just the value part of the cell (keeping

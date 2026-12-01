@@ -1,7 +1,7 @@
 prefix=proj
 vars:
-  projT: type=system text=t gridx=-1 gridy=-1 role= vpos_x= vpos_y=
-  projDt: type=system text=dt gridx=-1 gridy=-1 role= vpos_x= vpos_y=
+  projT: type=system text=t gridx= gridy= role= vpos_x= vpos_y=
+  projDt: type=system text=dt gridx= gridy= role= vpos_x= vpos_y=
   projX: type=stock text=x gridx=1 gridy=0 role=stock vpos_x= vpos_y=
   projY: type=stock text=y gridx=3 gridy=0 role=stock vpos_x= vpos_y=
   projVx: type=stock text=v_x gridx=4 gridy=0 role=stock vpos_x= vpos_y=

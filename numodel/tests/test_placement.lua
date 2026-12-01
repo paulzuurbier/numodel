@@ -114,6 +114,22 @@ return {
         ctx.assert_eq("gridx only constant", "(2,2)", pos(p, "K"))
 
         ----------------------------------------------------------------
+        -- 6a. -1 is a position like any other; automatic is no key
+        --     (from TeX: an empty string).  Left of column 0 the
+        --     diagram moves right; below row 0 nothing moves.
+        ----------------------------------------------------------------
+        p = setup("neg", { {"H",A,-1,1}, {"K",C,0,2}, {"G",A,2,-1} })
+        numodel.compute_layout(p, "tight", 0)
+        ctx.assert_eq("gridx -1", "(0,1)", pos(p, "H"))
+        ctx.assert_eq("gridx 0 next to it", "(1,2)", pos(p, "K"))
+        ctx.assert_eq("gridy -1", "(3,-1)", pos(p, "G"))
+        p = setup("negs", { {"H",A,"-1","1"}, {"K",C,"",""}, {"G",A,"-2"} })
+        numodel.compute_layout(p, "tight", 0)
+        ctx.assert_eq("gridx '-1' from TeX", "(1,1)", pos(p, "H"))
+        ctx.assert_eq("gridx -2 on its row", "(0,1)", pos(p, "G"))
+        ctx.assert_eq("empty from TeX is automatic", "(2,1)", pos(p, "K"))
+
+        ----------------------------------------------------------------
         -- 6b. A position that is not a whole number: drawn exactly,
         --     taking the nearest cell, or both from 1/4 to 3/4.
         ----------------------------------------------------------------
@@ -276,7 +292,7 @@ return {
             for _, v in ipairs(vars) do
                 local L = m.layout[v[1]] or {}
                 if v[2] ~= "system" and L.gridx
-                   and (L.placed or L.gridx ~= -1) then
+                   then
                     fixed[#fixed + 1] = { v[1], v[2], L.gridx, L.gridy }
                 else
                     fixed[#fixed + 1] = { v[1], v[2] }

@@ -1208,8 +1208,8 @@ end
 %                   (Dutch synonyms voorraad/constante/hulp/systeem
 %                   are normalised to the canonical English form)
 %   \<name>coord -- coordinate list (empty; filled by \computemodel)
-%   \<name>gridx -- x position in the graphic model (-1 = auto)
-%   \<name>gridy -- y position in the graphic model (-1 = auto)
+%   \<name>gridx -- x position in the graphic model (empty = auto)
+%   \<name>gridy -- y position in the graphic model (empty = auto)
 %   \<name>num   -- number rounded to \<name>sign, or to \<name>dec
 %                   decimals (via \num)
 %   \<name>qty   -- number + unit (via \qty)
@@ -1297,13 +1297,16 @@ end
   { A~grid~position~is~a~number~of~columns~or~rows,~such~as~3~or~1.5. }
 \cs_new_protected:Npn \__numodel_check_grid:Nn #1#2
   {
-    \tl_replace_all:Nnn #1 { , } { . }
-    \regex_match:nVTF
-      { \A \s* [+\-]? ( \d+ (\.\d*)? | \.\d+ ) \s* \Z } #1
-      { \tl_set:Ne #1 { \fp_eval:n {#1} } }
+    \tl_if_blank:VF #1
       {
-        \msg_error:nnnV { numodel } { bad-grid } {#2} #1
-        \tl_set:Nn #1 { -1 }
+        \tl_replace_all:Nnn #1 { , } { . }
+        \regex_match:nVTF
+          { \A \s* [+\-]? ( \d+ (\.\d*)? | \.\d+ ) \s* \Z } #1
+          { \tl_set:Ne #1 { \fp_eval:n {#1} } }
+          {
+            \msg_error:nnnV { numodel } { bad-grid } {#2} #1
+            \tl_clear:N #1
+          }
       }
   }
 \cs_generate_variant:Nn \msg_error:nnnn { nnnV }
@@ -1313,8 +1316,8 @@ end
   \__numodel_debug:n{MVAR~start:~#2}
   % Parse optional keys (prefix, gridx, gridy, alias, aliasleft, aliasright,
   % flowarrow-cloud-tip)
-  \tl_set:Nn \l__numodel_gridx_tl { -1 }
-  \tl_set:Nn \l__numodel_gridy_tl { -1 }
+  \tl_clear:N \l__numodel_gridx_tl
+  \tl_clear:N \l__numodel_gridy_tl
   \tl_clear:N \l__numodel_alias_tl
   \tl_clear:N \l__numodel_aliasleft_tl
   \tl_clear:N \l__numodel_aliasright_tl
@@ -1441,7 +1444,7 @@ end
     \cs_gset:cpe { \l__numodel_fullname_tl gridx }  { \tl_use:N \l__numodel_gridx_tl }
     \cs_gset:cpe { \l__numodel_fullname_tl gridy }  { \tl_use:N \l__numodel_gridy_tl }
     % Preserve the original user input so that \__numodel_build_graphic:
-    % can reset auto-placed positions to -1 on a second invocation.
+    % can reset auto-placed positions to empty on a second invocation.
     \cs_gset:cpe { \l__numodel_fullname_tl gridxinit } { \tl_use:N \l__numodel_gridx_tl }
     \cs_gset:cpe { \l__numodel_fullname_tl gridyinit } { \tl_use:N \l__numodel_gridy_tl }
     \cs_gset:cpe { \l__numodel_fullname_tl blank }
@@ -1457,8 +1460,8 @@ end
       "\l__numodel_fullname_tl",
       { type  = "\tl_use:N \l__numodel_type_tl",
         text  = "\luaescapestring{\l__numodel_scratch_tl}",
-        gridx = \tl_use:N \l__numodel_gridx_tl,
-        gridy = \tl_use:N \l__numodel_gridy_tl,
+        gridx = "\tl_use:N \l__numodel_gridx_tl",
+        gridy = "\tl_use:N \l__numodel_gridy_tl",
         value = "\tl_if_blank:nF {#3} { \l__numodel_startval_tl }",
         value_expr = "\luaescapestring{\detokenize{#3}}",
         unit  = "\luaescapestring{\detokenize{#4}}",
@@ -2838,10 +2841,7 @@ end
     \tl_replace_all:Nnn #1 { , } { . }
     \regex_match:nVTF
       { \A \s* [+\-]? ( \d+ (\.\d*)? | \.\d+ ) \s* \Z } #1
-      {
-        \tl_set:Ne #1 { \fp_eval:n {#1} }
-        \str_if_eq:VnT #1 { -1 } { \tl_clear:N #1 }
-      }
+      { \tl_set:Ne #1 { \fp_eval:n {#1} } }
       { \tl_clear:N #1 }
   }
 
@@ -4066,7 +4066,7 @@ end
       { \bool_set_false:N \l_tmpa_bool }
     \bool_if:NT \l_tmpa_bool
       {
-        \fp_compare:nNnT { \use:c { #1 gridx } } = { -1 }
+        \tl_if_blank:eT { \use:c { #1 gridx } }
           { \bool_set_false:N \l_tmpa_bool }
       }
     \bool_if:NT \l_tmpa_bool

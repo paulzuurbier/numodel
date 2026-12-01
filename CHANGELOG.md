@@ -11,6 +11,21 @@ and the bundle adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### numodel
+
+#### Changed
+- `gridx=-1` and `gridy=-1` are now a position like any other number,
+  no longer "automatic". Automatic placement is the absence of the key
+  (as before; an empty value such as `gridx={}` also counts as absent).
+  Negative positions were already allowed; only -1 could not be used,
+  because it doubled as the internal marker for "no position".
+  A variable can now go one column left of column 0 or one row below
+  row 0. Documents that wrote `gridx=-1` or `gridy=-1` explicitly to
+  ask for automatic placement must drop the key.
+- `\<name>gridx` and `\<name>gridy` are empty for a variable without a
+  position, instead of `-1`. `numodel.dump_layout` prints an empty
+  value as well.
+
 ## [0.15.0] — 2026-11-30
 
 A variable can be shown with a fixed number of decimals instead of its

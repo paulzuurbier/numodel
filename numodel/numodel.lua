@@ -428,8 +428,10 @@ function M.set_meta(p, name, opts)
     m.meta[name] = {
         type       = opts.type or "aux",
         text       = opts.text or name,
-        gridx_init = tonumber(opts.gridx) or -1,
-        gridy_init = tonumber(opts.gridy) or -1,
+        -- nil = automatic (no gridx/gridy key); every number, -1
+        -- included, is a position.
+        gridx_init = tonumber(opts.gridx),
+        gridy_init = tonumber(opts.gridy),
         decl_order = order,
         -- Export data (all optional; the layout pipeline ignores them).
         -- value      = evaluated start value, nil without a start value
@@ -1225,7 +1227,7 @@ local function valve_unplaced(m, keep_natural, name)
         return (m.layout[name] or {}).vpos_x == nil
     else
         local L = m.layout[name] or {}
-        return not L.placed and (L.gridx == nil or L.gridx == -1)
+        return not L.placed and L.gridx == nil
     end
 end
 
@@ -1239,19 +1241,19 @@ function M.populate_occupied(p)
     local natural_row = { stock = 0, aux = 1, constant = 2 }
     for name, meta in var_iter(m) do
         local gy = meta.gridy_init
-        if meta.gridx_init ~= -1 and gy == -1 then
+        if meta.gridx_init ~= nil and gy == nil then
             gy = natural_row[meta.type] or gy
         end
         m.layout[name] = { gridx = meta.gridx_init, gridy = gy }
         -- A fixed variable has the role of its type, as an automatic
         -- one gets when it is placed (a valve role follows at the end).
-        if meta.gridx_init ~= -1 and natural_row[meta.type] then
+        if meta.gridx_init ~= nil and natural_row[meta.type] then
             m.layout[name].role = meta.type
         end
     end
     -- Register every non-system var whose user gridx is set.
     for name, meta in var_iter(m) do
-        if meta.type ~= "system" and meta.gridx_init ~= -1 then
+        if meta.type ~= "system" and meta.gridx_init ~= nil then
             occupy(m, meta.gridx_init, m.layout[name].gridy, name)
         end
     end
@@ -1275,8 +1277,8 @@ local function shift_up_at_or_above(m, threshold, role)
     for _, name in ipairs(m.varlist) do
         local meta = m.meta and m.meta[name]
         local L = m.layout[name]
-        if L and meta and meta.gridx_init == -1 then
-            if L.gridx and L.gridx ~= -1 and L.gridy and L.gridy ~= -1
+        if L and meta and meta.gridx_init == nil then
+            if L.gridx and L.gridy
                and (not role or L.role == role) then
                 add(L.gridx, L.gridy, name,
                     function(v) L.gridy = v end)
@@ -1347,7 +1349,7 @@ function M.auto_layout(p, diagram_style, max_gridx)
     -- Count auto vars per type, on their own rows.
     local const_count, aux_count = 0, 0
     for name, meta in var_iter(m) do
-        if meta.gridx_init == -1
+        if meta.gridx_init == nil
            and (meta.type == "constant" or meta.type == "aux") then
             local is_valve = F.valve_for[name] or F.outvalve_for[name]
                           or F.between_valve[name]
@@ -1382,7 +1384,7 @@ function M.auto_layout(p, diagram_style, max_gridx)
         end
     end
     for name, meta in var_iter(m) do
-        if meta.type == "stock" and meta.gridx_init ~= -1 then
+        if meta.type == "stock" and meta.gridx_init ~= nil then
             local sgx, sgy = meta.gridx_init, m.layout[name].gridy
             if F.inflow[name] or F.stock_phantom_valve[name] then
                 reserve(sgx - 1, sgy, name .. "__inreserve")
@@ -1412,7 +1414,7 @@ function M.auto_layout(p, diagram_style, max_gridx)
             end
             if seen[pred] then return S0 end
             local pmeta = m.meta[pred]
-            if not pmeta or pmeta.gridx_init ~= -1 then return S end
+            if not pmeta or pmeta.gridx_init ~= nil then return S end
             seen[pred] = true
             S = pred
         end
@@ -1432,7 +1434,7 @@ function M.auto_layout(p, diagram_style, max_gridx)
             local nxt = F.between_target[ofv]
             if not nxt or seen[nxt] then break end
             local nmeta = m.meta[nxt]
-            if not nmeta or nmeta.gridx_init ~= -1 then break end
+            if not nmeta or nmeta.gridx_init ~= nil then break end
             chain[#chain+1] = nxt
             seen[nxt] = true
             cur = nxt
@@ -1456,7 +1458,7 @@ function M.auto_layout(p, diagram_style, max_gridx)
     do
         local done = {}
         for name, meta in var_iter(m) do
-            if meta.type == "stock" and meta.gridx_init == -1
+            if meta.type == "stock" and meta.gridx_init == nil
                and not done[name] then
                 local chain = build_chain(chain_head(name))
                 for _, s in ipairs(chain) do done[s] = true end
@@ -1596,7 +1598,7 @@ function M.auto_layout(p, diagram_style, max_gridx)
         -- between them.
         local last_outflow = false
         for name, meta in var_iter(m) do
-            if meta.gridx_init == -1 and meta.type == "stock"
+            if meta.gridx_init == nil and meta.type == "stock"
                and not placed_stocks[name] then
                 local chain   = build_chain(chain_head(name))
                 local total_w = chain_width(chain)
@@ -1672,7 +1674,7 @@ function M.auto_layout(p, diagram_style, max_gridx)
     local base = 1
     for name, meta in var_iter(m) do
         local L = m.layout[name]
-        if meta.gridx_init == -1 and meta.type == "stock"
+        if meta.gridx_init == nil and meta.type == "stock"
            and L.gridy and L.gridy + 1 > base then
             base = L.gridy + 1
         end
@@ -1690,7 +1692,7 @@ function M.auto_layout(p, diagram_style, max_gridx)
         (const_count - aux_count + 1) // 2)
     local top = base - 1
     for name, meta in var_iter(m) do
-        if meta.type == "aux" and meta.gridx_init == -1 then
+        if meta.type == "aux" and meta.gridx_init == nil then
             local place_high = keep_natural
                 or not (F.valve_for[name] or F.outvalve_for[name]
                         or F.between_valve[name])
@@ -1716,7 +1718,7 @@ function M.auto_layout(p, diagram_style, max_gridx)
                  or (row_taken and base + 1 or base)
     cursor = 0
     for name, meta in var_iter(m) do
-        if meta.type == "constant" and meta.gridx_init == -1 then
+        if meta.type == "constant" and meta.gridx_init == nil then
             local place_high = keep_natural
                 or not (F.valve_for[name] or F.outvalve_for[name]
                         or F.between_valve[name])
@@ -1744,7 +1746,7 @@ function M.auto_layout(p, diagram_style, max_gridx)
         if tgt and not F.return_flow[fv] then
             local Ls, Lt = m.layout[name], m.layout[tgt]
             local placed = function(L)
-                return L and L.gridx and L.gridx ~= -1
+                return L and L.gridx ~= nil
             end
             if placed(Ls) and placed(Lt) and Ls.gridy == Lt.gridy
                and Ls.gridx > Lt.gridx then
@@ -1758,7 +1760,7 @@ function M.auto_layout(p, diagram_style, max_gridx)
     -- automatic stocks: a shared valve goes with its primary stock, and
     -- an unnamed outflow valve after a named one.
     for name, meta in var_iter(m) do
-        if meta.type == "stock" and meta.gridx_init ~= -1 then
+        if meta.type == "stock" and meta.gridx_init ~= nil then
             local stock_gx = m.layout[name].gridx
             local stock_gy = m.layout[name].gridy
             local sv = F.stock_valve[name] or F.stock_phantom_valve[name]
@@ -1803,19 +1805,20 @@ function M.auto_layout(p, diagram_style, max_gridx)
         end
     end
 
-    -- A fixed stock in column 0 has its inflow valve in column -1, which
-    -- in \<name>gridx means "no position": move the diagram to the right.
+    -- Something left of column 0 (a fixed negative gridx, or the inflow
+    -- valve of a fixed stock in column 0): move the diagram to the right,
+    -- so that its columns start at 0.
     local left = 0
     local function see(x) if x and x < left then left = x end end
     for _, L in pairs(m.layout) do
-        if L.placed or L.gridx ~= -1 then see(L.gridx) end
+        see(L.gridx)
         see(L.vpos_x); see(L.sv_gridx); see(L.so_gridx); see(L.rv_lo)
     end
     if left < 0 then
         -- whole columns, so that the automatic cells stay whole
         local dx = math.ceil(-left)
         for _, L in pairs(m.layout) do
-            if L.gridx and (L.placed or L.gridx ~= -1) then
+            if L.gridx then
                 L.gridx = L.gridx + dx
             end
             if L.vpos_x then L.vpos_x = L.vpos_x + dx end
@@ -1870,8 +1873,7 @@ local function causal_bend_xy(m, x1, y1, x2, y2, src, tgt)
     -- Walk all occupied cells in declaration order.
     for name, _ in var_iter(m) do
         local L = m.layout[name]
-        if L and L.gridx and L.gridy and name ~= src and name ~= tgt
-           and (L.placed or L.gridx ~= -1) then
+        if L and L.gridx and L.gridy and name ~= src and name ~= tgt then
             local b = obstacle_bend(L.gridx, L.gridy)
             if b then return b end
         end
@@ -1919,15 +1921,14 @@ function M.causals(p, diagram_style)
             local tmeta = m.meta[tgt]
             local tL    = m.layout[tgt]
             local tgt_ok = tmeta and tmeta.type ~= "system"
-                       and tL and tL.gridx and tL.gridx ~= -1
+                       and tL and tL.gridx ~= nil
             if tgt_ok then
                 for _, src in ipairs(deplist) do
                     local sm = m.meta[src]
                     local sL = m.layout[src]
                     local skip = false
                     if not sm or sm.type == "system" then skip = true end
-                    if not skip and (not sL or sL.gridx == nil
-                                            or sL.gridx == -1) then
+                    if not skip and (not sL or sL.gridx == nil) then
                         skip = true
                     end
                     if not skip and F.inflow[tgt] == src then skip = true end
@@ -1994,7 +1995,7 @@ function M.causals(p, diagram_style)
     -- along the flow pipe; otherwise they bend around what is in the way.
     local function to_valve(src, tgt, x2, y2)
         local L = m.layout[src]
-        if not L or not L.gridx or not (L.placed or L.gridx ~= -1) then
+        if not L or not L.gridx then
             return
         end
         local bend = "left"
@@ -2410,8 +2411,7 @@ function M.export_write(path, version, positions, style, gridmaxx)
         for _, v in ipairs(X.vars) do
             local L = m.layout and m.layout[p .. v.name]
             local meta = m.meta[p .. v.name]
-            if L and meta and meta.type ~= "system" and L.gridx
-               and (L.placed or L.gridx ~= -1) then
+            if L and meta and meta.type ~= "system" and L.gridx then
                 v.k.gridx = tex_coord(L.gridx)
                 v.k.gridy = tex_coord(L.gridy)
             end
@@ -3780,12 +3780,13 @@ function M.tex_writeback(p)
     -- 1. gridx / gridy per var.
     for _, name in ipairs(m.varlist) do
         local L = m.layout and m.layout[name] or {}
-        local gx = L.gridx == nil and -1 or L.gridx
-        local gy = L.gridy == nil and -1 or L.gridy
+        -- empty = no position (automatic and not placed)
+        local gx = L.gridx == nil and "" or tex_coord(L.gridx)
+        local gy = L.gridy == nil and "" or tex_coord(L.gridy)
         emit(string.format(
-            "\\cs_gset:cpe { %s gridx } { %s }", name, tex_coord(gx)))
+            "\\cs_gset:cpe { %s gridx } { %s }", name, gx))
         emit(string.format(
-            "\\cs_gset:cpe { %s gridy } { %s }", name, tex_coord(gy)))
+            "\\cs_gset:cpe { %s gridy } { %s }", name, gy))
     end
 
     -- 2. vpos_x / vpos_y props (only when set — diagram-style=forrester|edu).

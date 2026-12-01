@@ -17,8 +17,7 @@ local function free_fall()
     }
     for _, v in ipairs(vars) do
         numodel.register(p, v[1])
-        numodel.set_meta(p, v[1], { type = v[2], text = v[3], gridx = -1,
-            gridy = -1, value = v[4], value_expr = v[4], unit = v[5],
+        numodel.set_meta(p, v[1], { type = v[2], text = v[3], value = v[4], value_expr = v[4], unit = v[5],
             sigfigs = v[6] })
     end
     numodel.add_rule(p, "ballV", "\\ballV + \\ballG * \\ballDt ", "calc", false)
@@ -36,8 +35,7 @@ local function mixed()
     numodel.init_prefix(p)
     local function var(name, typ, text, value, expr, unit)
         numodel.register(p, name)
-        numodel.set_meta(p, name, { type = typ, text = text, gridx = -1,
-            gridy = -1, value = value, value_expr = expr, unit = unit,
+        numodel.set_meta(p, name, { type = typ, text = text, value = value, value_expr = expr, unit = unit,
             sigfigs = "3" })
     end
     var("oscT",    "system",   "t",                 "0", "0",   "\\s ")
@@ -92,7 +90,7 @@ return {
         for _, v in ipairs({ { "decT", "2" }, { "decH", "0" }, { "decF", "" } }) do
             numodel.register(q, v[1])
             numodel.set_meta(q, v[1], { type = "constant", text = v[1],
-                gridx = -1, gridy = -1, value = "1", value_expr = "1",
+                value = "1", value_expr = "1",
                 unit = "\\m ", sigfigs = "3", decimals = v[2] })
         end
         g = numodel.get_model(q)

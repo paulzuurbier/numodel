@@ -1,7 +1,7 @@
 prefix=av
 vars:
-  avT: type=system text=t gridx=-1 gridy=-1 role= vpos_x= vpos_y=
-  avDt: type=system text=dt gridx=-1 gridy=-1 role= vpos_x= vpos_y=
+  avT: type=system text=t gridx= gridy= role= vpos_x= vpos_y=
+  avDt: type=system text=dt gridx= gridy= role= vpos_x= vpos_y=
   avA: type=stock text=a gridx=1 gridy=0 role=stock vpos_x= vpos_y=
   avV: type=stock text=v gridx=3 gridy=0 role=stock vpos_x= vpos_y=
   avJ: type=constant text=j gridx=0 gridy=0 role=inflow-valve vpos_x= vpos_y=
