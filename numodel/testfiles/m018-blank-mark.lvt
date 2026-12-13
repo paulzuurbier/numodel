@@ -1,0 +1,50 @@
+% Regression test: the blank-mark key.  In the pupil's version
+% (blanks=open) a gap shows the blank mark instead of \cdots: in a rule
+% ("lhs = <mark>"), in the stop condition ("IF <mark> THEN STOP ENDIF")
+% and in a start value.  The key works globally (\numodelsetup) and per
+% \textmodel; the answer version (blanks=filled) does not change.  A
+% strut in the mark makes the rows taller, an empty mark narrower.  The
+% typeset tables are compared by width and height.
+\input{regression-test.tex}
+\documentclass{article}
+\usepackage[syntax=NL]{numodel}
+\numodelsetup{tblrenv=tblr}
+\newcommand\cmp[3]{%
+  \TYPE{#1: \ifdim#2=#3 equal\else\ifdim#2<#3 smaller\else larger\fi\fi}}
+\begin{document}
+\START
+\OMIT
+\newmodelprefix{b}
+\mvar{T}{t}{0}{\s}{2}{system}
+\mvar{Dt}{dt}{0.5}{\s}{2}{system}
+\mvar[blank]{G}{g}{9.81}{\m\per\s\squared}{3}{constant}
+\mvar{V}{v}{0}{\m\per\s}{3}{stock}
+\mrule[blank]{V}{\bV + \bG * \bDt}
+\mrule{T}{\bT + \bDt}
+\mstop[blank]{\bT >= 3}
+\setbox0=\hbox{\textmodel}
+\setbox1=\hbox{\textmodel[blank-mark={\rule{5cm}{0pt}}]}
+\numodelsetup{blank-mark={\rule{5cm}{0pt}}}
+\setbox2=\hbox{\textmodel}
+\numodelsetup{blank-mark=\cdots}
+\setbox3=\hbox{\textmodel}
+\setbox4=\hbox{\textmodel[blanks=filled]}
+\setbox5=\hbox{\textmodel[blanks=filled, blank-mark={\rule{5cm}{0pt}}]}
+\setbox6=\hbox{\textmodel[blank-mark={\rule[-1.2ex]{0pt}{4ex}\cdots}]}
+\setbox7=\hbox{\textmodel[blank-mark={}]}
+\TIMO
+\TYPE{=== A 5 cm mark makes the pupil's version wider ===}
+\cmp{per table vs default, width}{\wd1}{\wd0}
+\TYPE{=== \string\numodelsetup{blank-mark} equals the per-table key ===}
+\cmp{global vs per table, width}{\wd2}{\wd1}
+\TYPE{=== Back to \string\cdots: the default table ===}
+\cmp{reset vs default, width}{\wd3}{\wd0}
+\TYPE{=== The answer version does not change ===}
+\cmp{filled with mark vs filled, width}{\wd5}{\wd4}
+\cmp{filled with mark vs filled, height}{\ht5}{\ht4}
+\TYPE{=== A strut in the mark makes the rows taller ===}
+\cmp{strut vs default, height+depth}{\dimexpr\ht6+\dp6\relax}{\dimexpr\ht0+\dp0\relax}
+\TYPE{=== An empty mark is narrower ===}
+\cmp{empty vs default, width}{\wd7}{\wd0}
+\TYPE{=== End ===}
+\end{document}

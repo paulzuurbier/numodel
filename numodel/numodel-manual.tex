@@ -864,6 +864,10 @@ The same keys can also be passed as package options:
   full (the answer version).  |\textmodel[blanks=...]| overrides it
   for one table; \textsf{numodel-coach} follows the same setting.  See
   Section~\ref{sec:blanks}.
+\item[\texttt{blank-mark}] What a gap shows in the pupil's version
+  (default |\cdots|), for instance a dotted line to write on:
+  |blank-mark={\makebox[4cm]{\dotfill}}|.  |\textmodel[blank-mark=...]|
+  overrides it for one table.  See Section~\ref{sec:blanks}.
 \item[\texttt{angles}] |radians| (default) or |degrees|: the angle
   unit of the program the model is written for, as Coach's
   ``hoekeenheid''.  With |degrees| that program's |Sin|, |Cos| and
@@ -1317,7 +1321,7 @@ to the radian functions (see |angles| in Section~\ref{sec:cfg}).
 \DescribeMacro{\textmodel}
 Renders the rule-and-startvalue table.  Optional |[<keys>]| accepts
 |prefix=<name>| (render a non-current model), |units=true| or
-|units=false|, |blanks=open| or |filled|, and |tblrenv=tblr|,
+|units=false|, |blanks=open| or |filled|, |blank-mark=...|, and |tblrenv=tblr|,
 |longtblr| or |talltblr| (see |\numodelsetup|; inside a box |longtblr|
 becomes |tblr|).  Each per-call key overrides the global
 |\numodelsetup| setting for this single render only; the global state
@@ -1859,6 +1863,19 @@ file of \textsf{numodel-coach} (the gaps become comments).
 \mstop[blank]{\gapT >= 3}
 \textmodel
 \textmodel[blanks=filled]
+\end{modelexample}
+
+\DescribeMacro{blank-mark}
+A gap shows |\cdots| by default.  The key |blank-mark| (in
+|\numodelsetup| or on one |\textmodel|) replaces it, for instance by a
+dotted line on which a pupil writes the missing rule, on the
+exercise itself or on a separate answer sheet.  A strut in the mark
+makes the rows taller, so there is room to write; the answer version
+is not affected.
+
+\begin{modelexample}
+\switchmodelprefix{gap}
+\textmodel[blank-mark={\rule[-1.2ex]{0pt}{4ex}\makebox[3cm]{\dotfill}}]
 \end{modelexample}
 
 \subsection{Other replacements: the alias keys}

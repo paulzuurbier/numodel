@@ -205,6 +205,16 @@
 % the blanks setting of the \textmodel being typeset.
 \cs_new:Npn \__numodel_blank_choice:nn #1#2
   { \str_if_eq:VnTF \l__numodel_eff_blanks_tl { filled } {#2} {#1} }
+% blank-mark: what a gap shows in the pupil's version (default \cdots),
+% e.g. a dotted line to write on.  Set globally (\numodelsetup) or per
+% \textmodel.  The rows keep \__numodel_blank_mark:, so the mark is
+% taken when the table is typeset, from the \textmodel being typeset.
+\tl_new:N  \g__numodel_blankmark_tl
+\tl_gset:Nn \g__numodel_blankmark_tl { \cdots }
+\tl_new:N  \l__numodel_eff_blankmark_tl
+\tl_set:Nn \l__numodel_eff_blankmark_tl { \cdots }
+\cs_new_protected:Npn \__numodel_blank_mark:
+  { \tl_use:N \l__numodel_eff_blankmark_tl }
 
 % start-format: rounded (default) or input; see \NumodelDefNumCs.
 \tl_new:N \g__numodel_startfmt_tl
@@ -724,6 +734,9 @@ end
         \directlua{ numodel.set_setting("blanks",
           "\tl_use:N \g__numodel_blanks_tl") }
       },
+    % What a gap shows in the pupil's version (default \cdots).
+    blank-mark          .code:n =
+      { \tl_gset:Nn \g__numodel_blankmark_tl {#1} },
     angles              .code:n =
       {
         \__numodel_setup_choice:Nnnn \g__numodel_angles_tl
@@ -792,6 +805,7 @@ end
     units               .meta:nn = { numodel / setup }{ units               = #1 },
     start-format        .meta:nn = { numodel / setup }{ start-format        = #1 },
     blanks              .meta:nn = { numodel / setup }{ blanks              = #1 },
+    blank-mark          .meta:nn = { numodel / setup }{ blank-mark          = {#1} },
     angles              .meta:nn = { numodel / setup }{ angles              = #1 },
     engine              .meta:nn = { numodel / setup }{ engine              = #1 },
     plot-points         .meta:nn = { numodel / setup }{ plot-points         = #1 },
@@ -1065,6 +1079,12 @@ end
     blanks                     .code:n =
       { \__numodel_local_choice:Nnnn \l__numodel_cmd_blanks_tl
           { blanks } { open , filled } {#1} },
+    % \textmodel-only: the gap mark for this table (may be empty).
+    blank-mark                 .code:n =
+      {
+        \tl_set:Nn \l__numodel_cmd_blankmark_tl {#1}
+        \bool_set_true:N \l__numodel_cmd_blankmark_bool
+      },
     % style: model points (marks, default), a line, or both.
     style                      .code:n =
       { \__numodel_local_choice:Nnnn \l__numodel_cmd_style_tl
@@ -1094,6 +1114,8 @@ end
 \bool_new:N  \l__numodel_cmd_legend_bool
 \clist_new:N \l__numodel_cmd_legend_clist
 \tl_new:N    \l__numodel_cmd_blanks_tl
+\tl_new:N    \l__numodel_cmd_blankmark_tl
+\bool_new:N  \l__numodel_cmd_blankmark_bool
 \seq_new:N   \l__numodel_cmd_series_seq
 \tl_new:N    \l__numodel_cmd_style_tl
 \bool_new:N  \l__numodel_single_series_bool
@@ -1903,7 +1925,7 @@ end
 %   \mrule[aliasleft=a_x]{modAx}{\modFgx / \modM}
 %   \mrule[alias={\text{(hidden)}}]{modAy}{\modFgy / \modM}
 
-% \mrule[blank]: the display becomes a choice between "lhs = \cdots"
+% \mrule[blank]: the display becomes a choice between "lhs = <blank mark>"
 % and the full form, made when the table is typeset.
 \cs_new_protected:Npn \__numodel_blank_wrap:
   {
@@ -1912,7 +1934,7 @@ end
         \tl_set:Ne \l__numodel_display_tl
           {
             \exp_not:N \__numodel_blank_choice:nn
-              { \exp_not:V \l__numodel_lhs_tl \exp_not:n { \,=\, \cdots } }
+              { \exp_not:V \l__numodel_lhs_tl \exp_not:n { \,=\, { \__numodel_blank_mark: } } }
               { \exp_not:V \l__numodel_display_tl }
           }
       }
@@ -2175,7 +2197,7 @@ end
       {
         \tl_set:Ne \l__numodel_display_tl { \exp_not:V \l__numodel_alias_tl }
       }
-    % \mstop[blank]: "IF \cdots THEN STOP ENDIF" in the pupil's version.
+    % \mstop[blank]: "IF <blank mark> THEN STOP ENDIF" in the pupil's version.
     \bool_if:NT \l__numodel_blank_bool
       {
         \tl_set:Ne \l__numodel_display_tl
@@ -2185,11 +2207,11 @@ end
                 \bool_if:NTF \g__numodel_fpeval_bool
                   {
                     \exp_not:n { \__numodel_fpeval_stoprow:nn }
-                      { \__numodel_kw:n {stop} } { \exp_not:n { \cdots } }
+                      { \__numodel_kw:n {stop} } { \exp_not:n { { \__numodel_blank_mark: } } }
                   }
                   {
                     \__numodel_kwt:n {if}
-                    \exp_not:n { \cdots }
+                    \exp_not:n { { \__numodel_blank_mark: } }
                     \__numodel_kwt:n {then_nl}
                     \__numodel_kwt:n {stop}
                     \__numodel_kwt:n {endif_nl}
@@ -3066,7 +3088,7 @@ end
 %                                     \<name>num (units=false)
 \cs_new_protected:Npn \__numodel_emit_startcell:n #1
   {
-    % \mvar[blank] in the pupil's version: "lhs = \cdots".
+    % \mvar[blank] in the pupil's version: "lhs = <blank mark>".
     \bool_lazy_and:nnTF
       { \str_if_eq_p:ee { \cs_if_exist_use:c { #1 blank } } { true } }
       { \str_if_eq_p:Vn \l__numodel_eff_blanks_tl { open } }
@@ -3075,7 +3097,7 @@ end
         \str_if_eq:eeTF { \tl_to_str:c { #1 aliasleft } } { }
           { \tl_gput_right:Nx \g__numodel_table_tl { { \exp_not:c { #1 text } } } }
           { \tl_gput_right:Nx \g__numodel_table_tl { { \exp_not:c { #1 aliasleft } } } }
-        \tl_gput_right:Nn \g__numodel_table_tl { = \cdots $ }
+        \tl_gput_right:Nn \g__numodel_table_tl { = { \__numodel_blank_mark: } $ }
       }
       { \__numodel_emit_startcell_full:n {#1} }
   }
@@ -3245,6 +3267,7 @@ end
   \tl_clear:N \l__numodel_cmd_units_tl
   \tl_clear:N \l__numodel_cmd_tblrenv_tl
   \tl_clear:N \l__numodel_cmd_blanks_tl
+  \bool_set_false:N \l__numodel_cmd_blankmark_bool
   \keys_set:nn { numodel / cmd } {#1}
   \__numodel_resolve_eff_prefix:
   \tl_set:Ne \l__numodel_eff_blanks_tl
@@ -3253,6 +3276,10 @@ end
         { \tl_use:N \g__numodel_blanks_tl }
         { \tl_use:N \l__numodel_cmd_blanks_tl }
     }
+  % The gap mark: this table's blank-mark key, else the global one.
+  \bool_if:NTF \l__numodel_cmd_blankmark_bool
+    { \tl_set_eq:NN \l__numodel_eff_blankmark_tl \l__numodel_cmd_blankmark_tl }
+    { \tl_set_eq:NN \l__numodel_eff_blankmark_tl \g__numodel_blankmark_tl }
   % Temporary units override: save the global value, apply the key
   % value before build, restore afterwards.  This way
   % \textmodel[units=false] flips one render without touching the

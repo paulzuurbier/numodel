@@ -1,0 +1,17 @@
+This is a generated file for the l3build validation system.
+Don't change this file in any respect.
+=== A 5 cm mark makes the pupil's version wider ===
+per table vs default, width: larger
+=== \numodelsetup{blank-mark} equals the per-table key ===
+global vs per table, width: equal
+=== Back to \cdots: the default table ===
+reset vs default, width: equal
+=== The answer version does not change ===
+filled with mark vs filled, width: equal
+filled with mark vs filled, height: equal
+=== A strut in the mark makes the rows taller ===
+strut vs default, height+depth: larger
+=== An empty mark is narrower ===
+empty vs default, width: smaller
+=== End ===
+(m018-blank-mark.aux)

@@ -39,6 +39,12 @@ and the bundle adheres to [Semantic Versioning](https://semver.org/).
   across. A longer name runs over the edge of the shape.
 
 #### Added
+- Key `blank-mark` (`\numodelsetup` and per `\textmodel`): what a gap shows
+  in the pupil's version, instead of the fixed `\cdots` (rule, stop
+  condition and start value). For instance a dotted line to write on,
+  `blank-mark={\makebox[4cm]{\dotfill}}`; a strut in the mark makes the
+  rows taller. The answer version (`blanks=filled`) does not change.
+  Regression test `m018-blank-mark`.
 - A warning when fixed positions overlap: two fixed variables on the
   same spot, or a fixed variable where a valve of a fixed stock goes.
   `numodel.dump_layout` lists them under `overlaps:`.
