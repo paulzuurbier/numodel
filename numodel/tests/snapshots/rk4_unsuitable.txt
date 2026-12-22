@@ -21,7 +21,7 @@ rule for X: 'A * Dt - X' is not of the form X + rate*Dt. Write it as X plus or m
 == bounce
 rule for V: one branch sets V to '-V' at once. This is a jump, not a rate of change (an event such as a bounce or a reset)
 == reset
-rule for X: the term '0' has no factor Dt, so it is added in every step, however small the step is. This is a jump, not a rate of change
+rule for X: one branch sets X to '0' at once. This is a jump, not a rate of change (an event such as a bounce or a reset)
 == two rules
 rule for V: it has more than one rule. With RK4 every variable has one equation; combine them
 == average speed
@@ -36,7 +36,7 @@ rule for X: the condition or rate uses the time step Dt
 rule for A: unknown function 'rand' (RK4 is computed in Lua, which does not have it)
 == several at once
 rule for V: the term 'A' has no factor Dt, so it is added in every step, however small the step is. This is a jump, not a rate of change
-rule for X: the term '0' has no factor Dt, so it is added in every step, however small the step is. This is a jump, not a rate of change
+rule for X: one branch sets X to '0' at once. This is a jump, not a rate of change (an event such as a bounce or a reset)
 == dt in the stop condition
 suitable
 == note: average speed

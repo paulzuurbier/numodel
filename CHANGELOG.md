@@ -11,6 +11,14 @@ and the bundle adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### numodel
+
+#### Fixed
+- `method=rk4`: for a rule that resets a stock, such as
+  `X > 5 ? 0 : X + V*dt`, the message now says that one branch sets the
+  stock at once, instead of that the term `0` has no factor dt. The
+  computation (with Euler) was already right.
+
 ## [0.16.0] — 2026-12-22
 
 A model can be computed with the more accurate Runge-Kutta method

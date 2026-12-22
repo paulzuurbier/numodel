@@ -3877,7 +3877,11 @@ function M.rk4_analyse(p, rules)
         end
         local v = short(n)
         local terms, _, code, term = flow_terms(t, n, dt)
-        if branch and code == "self" and not collect_refs(t, {})[dt] then
+        -- A branch without the stock itself (a reset to 0): flow_terms may
+        -- report a missing dt first, but the branch is a jump all the same.
+        local used = collect_refs(t, {})
+        if branch and not terms and not used[dt]
+           and (code == "self" or not used[n]) then
             problem("rule for " .. v .. ": one branch sets " .. v .. " to '"
                 .. text(t) .. "' at once." .. jump
                 .. " (an event such as a bounce or a reset)")
