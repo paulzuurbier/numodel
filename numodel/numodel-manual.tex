@@ -163,7 +163,7 @@
 
 \begin{abstract}
 A LuaLaTeX package for writing and rendering numerical models
-(Euler-integrated dynamical systems) directly inside LaTeX
+(dynamical systems, integrated with Euler or RK4) directly inside LaTeX
 documents, aimed at physics teaching material.  It provides a
 text-model pipeline (\texttt{\textbackslash mvar},
 \texttt{\textbackslash mrule}, \texttt{\textbackslash computemodel}),
@@ -184,7 +184,7 @@ directly in the document:
   initial values (|\textmodel|);
 \item a \emph{graphic model} \textemdash{} a Forrester
   stock-and-flow diagram with auto-layout (|\graphicmodel|);
-\item a \emph{diagram} \textemdash{} a numerical Euler simulation
+\item a \emph{diagram} \textemdash{} a numerical simulation (Euler, or RK4)
   plus PGFPlot of any pair of variables (|\computemodel| followed
   by |\diagrammodel|; the plot is rendered through the sibling
   package \textsf{numodel-plot}).
@@ -713,7 +713,8 @@ for the style you use.
 |\computemodel| iterates the rules forward in time using
 Euler integration with step size~|\ballDt|, stopping when |\mstop|'s
 condition becomes true (or when the |maxiter| safety limit is
-reached, see Section~\ref{sec:cfg}).  |\diagrammodel{xvar}{yvar}{label}|
+reached, see Section~\ref{sec:cfg}).  Section~\ref{sec:rk4} describes a
+more accurate method, RK4.  |\diagrammodel{xvar}{yvar}{label}|
 then plots one variable against another:
 
 \begin{modelexample}
@@ -1343,7 +1344,8 @@ calls can each pick their own style without re-issuing
 |\numodelsetup|.
 
 \DescribeMacro{\computemodel}
-Runs the Euler simulation.  Each iteration step evaluates the stop
+Runs the simulation, with Euler as described here or, for a model with
+|method=rk4|, as in Section~\ref{sec:rk4}.  Each iteration step evaluates the stop
 condition and then every |\mrule| body in declaration order; by
 default in Lua, with |engine=fpeval| in LaTeX itself through
 \textsf{expl3}'s |\fp_eval| (the engine behind the LaTeX2e |\fpeval|),
@@ -1414,7 +1416,8 @@ start values of the |\mvar| declarations, also a second one for the
 same model (with another engine, or after changing |maxiter|).
 Afterwards |\<name>| holds the final value.
 
-\textbf{What a step contains.}  Every round first \emph{records} the
+\textbf{What a step contains.}  (With RK4 this is simpler: see
+Section~\ref{sec:rk4}.)  Every round first \emph{records} the
 current value of every variable, then checks the stop condition, and
 then executes the rules in order.  Step~0 therefore holds the start
 values, and step~$n$ the values after $n$ rounds.  For a stock that is
@@ -1592,6 +1595,7 @@ decimal marker of the syntax.  Keys:
   |state|: the state of step~$n$ with the auxiliary values computed from
   it, which are recorded in step~$n+1$ (see ``What a step contains''
   under |\computemodel|) -- the row a pupil computes by hand.
+  After RK4 there is no difference.
 \item[\texttt{blank}] Empty cells in the pupil's version
   (|blanks=open|, the default), except the first column and the first
   |given| rows; with |blanks=filled| the table is complete.
@@ -1675,7 +1679,8 @@ produces |\ballY|, |\ballYtext|, etc.).
 The optional \meta{settings} belong to this model only and win over
 the document setting of |\numodelsetup|: |angles| (|radians| or
 |degrees|), |engine| (|lua|, |fpeval| or |compare|) and |maxiter|, with
-the meaning of Section~\ref{sec:cfg}.  For example
+the meaning of Section~\ref{sec:cfg}, and |method| (|euler|, the default,
+or |rk4|, Section~\ref{sec:rk4}), which has no document setting.  For example
 |\newmodelprefix[angles=degrees, maxiter=5000]{kogel}|.  A model file
 (Section~\ref{sec:files}) uses them, so that reading it with |\input|
 changes no other model.  |engine| given to |\computemodel| still wins
@@ -1967,7 +1972,8 @@ renamed (|\sprongV| becomes |\foutV|).  \meta{copy} becomes the
 current model, so the ordinary commands, with the copy's names, change
 it further.  Keys: \meta{Name}|=|\meta{value} sets a start value;
 |blank={|\meta{Name}|,...}| gives the rules for these targets the
-|blank| key (Section~\ref{sec:blanks}).  The copy is a snapshot: later
+|blank| key (Section~\ref{sec:blanks}); |method=rk4| or |method=euler|
+changes the method (Section~\ref{sec:rk4}).  The copy is a snapshot: later
 changes to \meta{source} do not reach it.  The settings of the model
 (|\newmodelprefix[...]|) are copied.  Not copied: computed results
 (call |\computemodel|), diagrams, and the instruction text
@@ -1997,6 +2003,182 @@ has a pitfall: |\csname| is expanded when the rule is declared, so
 |\textmodel| shows the numbers instead of the names ($t = 50 + 0{,}1$)
 and \textsf{numodel-coach} reports unknown variables.  Declare one
 model in full and copy it.
+
+\section{Euler and RK4}\label{sec:rk4}
+
+A numerical model is a set of steps in the time.  With the \emph{Euler}
+method, the default, the rules are carried out literally, one after the
+other, and every rate counts as constant during a step.  That is what a
+pupil does by hand, and it is slightly wrong as soon as a rate changes:
+the smaller the step, the smaller the error, in proportion.  With
+|method=rk4| the model is computed with the classical fourth-order
+\emph{Runge--Kutta} method, with the same constant time step:
+\begin{quote}
+|\newmodelprefix[method=rk4]{fall}|
+\end{quote}
+The rules stay as they are.  \textsf{numodel} reads
+|\fallV + \fallA * \fallDt| as the differential equation
+$\frac{\mathrm{d}v}{\mathrm{d}t} = a$, and |\textmodel| shows it like
+that, under the heading ``model (RK4)''.  The method is a setting of one
+model; there is none for the document, so that a model without
+|method=rk4| is an Euler model everywhere.
+
+|\copymodel[method=rk4]| puts the two side by side.  A fall with drag of
+5~s, in steps of 0.5~s; the exact distance is 110.005~m:
+\begin{modelexample}
+\newmodelprefix{eul}
+\mvar[decimals=1]{T}{t}{0}{\s}{2}{system}
+\mvar{Dt}{\Delta t}{0.5}{\s}{2}{system}
+\mvar{K}{k}{0.0030}{\per\m}{2}{constant}
+\mvar{V}{v}{0}{\m\per\s}{4}{stock}
+\mvar{Y}{y}{0}{\m}{4}{stock}
+\mvar{A}{a}{}{\m\per\s\squared}{3}{aux}
+\mrule{A}{9.81 - \eulK * \eulV^2}
+\mrule{V}{\eulV + \eulA * \eulDt}
+\mrule{Y}{\eulY + \eulV * \eulDt}
+\mrule{T}{\eulT + \eulDt}
+\mstop{\eulT >= 5}
+\computemodel
+\copymodel[method=rk4]{eul}{rkf}
+\computemodel
+\textmodel
+Euler: $y = \num[round-mode=places, round-precision=3]{\eulY}$~m;
+RK4: $y = \num[round-mode=places, round-precision=3]{\rkfY}$~m
+\end{modelexample}
+
+\subsection{How RK4 computes}
+
+For stocks $y$ with rates $f(t, y)$ and a step $h = \Delta t$:
+\begin{align*}
+k_1 &= f(t,\; y) & k_2 &= f(t + \tfrac h2,\; y + \tfrac h2 k_1) \\
+k_3 &= f(t + \tfrac h2,\; y + \tfrac h2 k_2) &
+k_4 &= f(t + h,\; y + h k_3)
+\end{align*}
+\[ y(t+h) = y + h\,\frac{k_1 + 2k_2 + 2k_3 + k_4}{6} \]
+The auxiliary variables are computed anew for each of the four rates.
+Three things differ from Euler:
+\begin{itemize}
+\item All stocks change \emph{at the same time}.  The order of the rules
+  makes no difference to the result; auxiliary variables are computed in
+  the order in which they need each other.
+\item A step holds the stocks \emph{and} the auxiliary variables of the
+  same moment, step~0 included: the start value of an auxiliary
+  variable is not used, and the stop condition sees these values too.
+  In |\tablemodel|, |row=state| and |row=step| give the same table.
+\item The computation is always done in Lua; |engine=fpeval| and
+  |engine=compare| are ignored, with a warning.
+\end{itemize}
+The stop condition, |maxiter| and |\<prefix>steps| work as with Euler:
+the condition is checked once per step, not at the four rates.
+
+\subsection{Which models are possible}
+
+RK4 solves differential equations, so the model has to be one:
+\begin{itemize}
+\item \emph{Time}: a rule |t + dt|, exactly so, for a variable of type
+  |system|; |dt| is a variable without a rule of its own.
+\item \emph{Stocks}, the variables whose rule refers to themselves:
+  the stock, plus or minus terms that each have |dt| as a factor, once.
+  |X + (a - b)*dt| and |X + a*dt - b*dt| are both fine.  A condition is
+  allowed when each branch has this form; the stock alone means a rate
+  of~0: |c ? X + a*dt : X|.
+\item \emph{Auxiliary variables}, all others: any expression without
+  |dt| that does not lead back to itself.  A rate may depend on the time.
+\end{itemize}
+In these expressions you can use:
+\begin{itemize}
+\item |+|, |-|, |*|, |/|, |^| and parentheses;
+\item |sqrt|, |exp|, |ln|, |logb|, |fact|, and the trigonometric functions with
+  their inverses, in radians and in degrees (|sin|, |sind|, \dots);
+\item |abs|, |sign|, |min|, |max|, |round|, |trunc|, |floor|, |ceil|,
+  comparisons, |&&|, \verb+||+, |!| and |c ? a : b|.  They work, but where
+  the rate jumps or has a kink, RK4 loses its advantage in that step
+  (Section~\ref{sec:rk4-use}).
+\end{itemize}
+Not possible are |rand| and |randint|: a rate must have one value for
+one state.  The same holds for every function the Lua translator does
+not know (with Euler such a model falls back on |fpeval|).
+
+\textbf{When a model is not possible}, \textsf{numodel} gives an error
+that names every rule concerned and the reason.  The model is then
+computed with Euler, and |\textmodel| shows the ordinary rules without
+``(RK4)'', so that the rest of the document can be judged.  The reasons:
+\begin{center}
+\begin{tabular}{@{}>{\raggedright}p{4.7cm}>{\raggedright}p{4.7cm}
+  >{\raggedright\arraybackslash}p{5.2cm}@{}}
+\toprule
+\textbf{Rule} & \textbf{Why not} & \textbf{Instead} \\
+\midrule
+|t + 0.1| & the time step has no name & a variable |dt| of 0.1, in the
+  rules of all stocks \\[3pt]
+|Dv| $=$ |a*dt|, |v + Dv| & a change per step is no rate &
+  |v + a*dt|, without |Dv| \\[3pt]
+|x + v*dt + 0.5*a*dt^2| & |dt| must be a factor once & |x + v*dt|: RK4
+  itself accounts for the change of $v$ \\[3pt]
+|N*(1 - k*dt)| & not of the form stock $+$ rate $\cdot$ |dt| &
+  |N - k*N*dt| \\[3pt]
+|n + 1| (a counter) & no factor |dt| & Euler, or a rate:
+  |n + f*dt| \\[3pt]
+|y < 0 ? -v : v + a*dt| & a jump (bounce, reset) & Euler; or a spring
+  force that acts below $y = 0$ \\[3pt]
+|a| $=$ |(v - vold)/dt| & there is no previous step & the formula for
+  |a| itself \\[3pt]
+|F| from |a|, and |a| from |F| & a loop: with Euler, one of the two is
+  from the previous step & solve the two equations on paper, or
+  Euler \\[3pt]
+two rules for one variable & every variable has one equation & one rule
+  with all terms \\[3pt]
+\bottomrule
+\end{tabular}
+\end{center}
+One case is a warning, not an error: |vold| $=$ |v|, before the rule of
+$v$, to use the average |(v + vold)/2|.  With RK4 |vold| is simply equal
+to |v|.  The average is not needed: write |x + v*dt|.
+
+\subsection{When to use it}\label{sec:rk4-use}
+
+RK4 is useful when the \emph{outcome} matters:
+\begin{itemize}
+\item \emph{Rates that change smoothly}: drag, radioactive decay,
+  cooling, charging a capacitor, orbits.  With half the time step the
+  error is about 16~times smaller, with Euler 2~times.
+\item \emph{Oscillations and orbits}, in which the errors of Euler pile
+  up with every period.
+\item \emph{Fitting constants to measurements.}  A constant fitted with
+  an Euler model also makes up for the error of the method: for a decay
+  with $k = \qty{0.100}{\per\s}$ and $\Delta t = \qty{1}{\s}$, Euler finds
+  $k = \qty{0.095}{\per\s}$ in perfect data.
+\item \emph{Comparison} with an exact solution, or few steps in a graph
+  that should still be right.
+\end{itemize}
+It is of little or no use when
+\begin{itemize}
+\item \emph{pupils compute the steps by hand}, or the rules have to look
+  as in an exam: that is Euler.  An RK4 step takes four rounds;
+\item \emph{something happens at a moment}: a parachute opens, friction
+  turns round, a vessel is empty.  The condition switches somewhere
+  within a step and the error is then in proportion to $\Delta t$, as
+  with Euler.  Take a small step.  The same holds for a rate with
+  |sign|, |round|, |floor| or |trunc|;
+\item \emph{the moment of stopping} is the result: the run ends at the
+  first step at which the condition holds, so the final time is still
+  uncertain by one $\Delta t$;
+\item \emph{all rates are constant}: Euler is then exact as well.
+\end{itemize}
+RK4 does not make every step safe: when $\Delta t$ is large compared to
+the time in which the model changes (a stiff spring, a very fast decay),
+the outcome is wrong or even explodes.  Halve the step as a check: the
+outcome should hardly change.
+
+\subsection{RK4 in Coach}
+
+Coach~7 has RK4 as a setting of its \emph{graphical} models, with the
+same formulas.  \textsf{numodel-coach} sets it when you export with
+|mode=graphic|, together with the notation as differential equations.
+A \emph{text} model in Coach has no such setting: when Coach converts a
+graphical RK4 model to text, it writes out the whole method as a program
+(|k1_h := ...|).  \textsf{numodel} does not; an RK4 model exported as
+text is computed with Euler in Coach, and you get a warning.
 
 \section{Model files}\label{sec:files}
 
@@ -2073,7 +2255,8 @@ contains, in this order:
 \item |\newmodelprefix[angles=|\meta{a}|, engine=|\meta{e}|, maxiter=|\meta{n}|]{|\meta{prefix}|}|,
   always with these three settings, in this order: the settings the
   model was computed with (the last |\computemodel|), else the
-  settings in force.
+  settings in force.  A model with |method=rk4| has |, method=rk4| as
+  fourth setting; a file without it is an Euler model.
 \item For every unit of the document's own that a variable uses, in
   the order of first use: |\mprovideunit{\|\meta{unit}|}{|\meta{symbol}|}|.
 \item Every variable, in the order of declaration:

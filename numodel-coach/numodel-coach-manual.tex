@@ -130,7 +130,10 @@ of the rules). The model is translated as follows:
 \begin{itemize}
   \item The time rule |t := t + dt| becomes Coach's time; the start
     value of $t$ and $\Delta t$ go to the model settings, together
-    with the stop condition.
+    with the stop condition. A model with |method=rk4| gets Coach's
+    RK4 method and the notation as differential equations. (A text
+    model in Coach is always computed as its rules say, with Euler;
+    exporting an RK4 model as text gives a warning.)
   \item A stock rule $X := X + \dots$ in which every other term has
     a factor $\Delta t$ becomes a stock (\emph{voorraadgrootheid}) with
     one flow per term; the factor $\Delta t$ goes, as Coach multiplies

@@ -1,0 +1,45 @@
+== no time rule
+there is no rule for the time of the form t + dt, with t a variable of type system and dt a variable for the time step
+== literal time step
+rule for T: 'T + 0.1' is not of the form T + dt, with dt a variable for the time step. RK4 needs that variable: declare it with \mvar and use it in the rules of all stocks
+== time runs double
+rule for T: 'T + 2 * Dt' is not of the form T + dt, with dt a variable for the time step. RK4 needs that variable: declare it with \mvar and use it in the rules of all stocks
+== variable time step
+rule for Dt: the time step must be constant
+== change per step
+rule for V: Dv is the change during one step ('A * Dt'). Leave out Dv and write the rate itself times Dt in the rule for V
+== no factor dt
+rule for V: the term 'A' has no factor Dt, so it is added in every step, however small the step is. This is a jump, not a rate of change
+== dt squared
+rule for X: in the term '0.5 * A * Dt^2' the time step is not a single factor Dt. Give the rate of change only; RK4 takes care of the change of the rate within a step
+== dt twice
+rule for X: in the term 'V * Dt * Dt' the time step is not a single factor Dt. Give the rate of change only; RK4 takes care of the change of the rate within a step
+== factor on the stock
+rule for X: 'X * (1 - 0.1 * Dt)' is not of the form X + rate*Dt. Write it as X plus or minus terms that each have the factor Dt
+== stock with a minus
+rule for X: 'A * Dt - X' is not of the form X + rate*Dt. Write it as X plus or minus terms that each have the factor Dt
+== bounce
+rule for V: one branch sets V to '-V' at once. This is a jump, not a rate of change (an event such as a bounce or a reset)
+== reset
+rule for X: the term '0' has no factor Dt, so it is added in every step, however small the step is. This is a jump, not a rate of change
+== two rules
+rule for V: it has more than one rule. With RK4 every variable has one equation; combine them
+== average speed
+suitable
+== quotient of differences
+rule for A: it uses the time step Dt. With RK4 only the rules of the stocks do; a change per step or a difference with the previous step does not exist
+== algebraic loop
+the rules for A -> B -> A need each other's value. In a computation step by step that is the value of the previous step; with RK4 there is no such value
+== dt in the condition
+rule for X: the condition or rate uses the time step Dt
+== random
+rule for A: unknown function 'rand' (RK4 is computed in Lua, which does not have it)
+== several at once
+rule for V: the term 'A' has no factor Dt, so it is added in every step, however small the step is. This is a jump, not a rate of change
+rule for X: the term '0' has no factor Dt, so it is added in every step, however small the step is. This is a jump, not a rate of change
+== dt in the stop condition
+suitable
+== note: average speed
+Vo is always equal to V with RK4, also in the rule for X; it does not hold the value of the previous step
+== note: no stock
+there is no stock, so RK4 and Euler give the same results

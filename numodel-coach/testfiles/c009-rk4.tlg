@@ -1,0 +1,14 @@
+This is a generated file for the l3build validation system.
+Don't change this file in any respect.
+=== mode=graphic ===
+Package numodel-coach Info: Wrote Coach activity 'rk-graphic.cma7'.
+rk-graphic: <method>RK4</method> <notation>differential</notation>
+=== mode=text ===
+Package numodel-coach Warning: Model 'r' (rk-text.cma7): the model uses method=rk4, but a text model in Coach computes its rules with Euler, so Coach gives other values; RK4 is available in the graphical mode (mode=graphic)
+Package numodel-coach Info: Wrote Coach activity 'rk-text.cma7'.
+=== Euler ===
+\g__numodel_e_rulecounter_int=\count...
+\g__numodel_e_steps_int=\count...
+Package numodel-coach Info: Wrote Coach activity 'euler-graphic.cma7'.
+euler-graphic: <method>Euler</method> <notation>difference</notation>
+=== End ===

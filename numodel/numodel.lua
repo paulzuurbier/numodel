@@ -36,15 +36,17 @@ numodel = M
 M.models = {}  -- prefix -> {varlist, steps, nsteps}
 -- Package settings that exporters need (mirrored from \numodelsetup).
 M.settings = { maxiter = 20000, blanks = "open", angles = "radians",
-    engine = "lua" }
+    engine = "lua", method = "euler" }
 
 function M.set_setting(name, value)
     M.settings[name] = value
 end
 
 -- Settings of one model (\newmodelprefix[angles=..., engine=...,
--- maxiter=...]{p}), which win over the document setting.  Kept apart
--- from M.models, which a rebuild of the model clears.
+-- maxiter=..., method=...]{p}), which win over the document setting.
+-- Kept apart from M.models, which a rebuild of the model clears.
+-- method (euler, rk4) has no document setting: M.settings.method stays
+-- "euler", so that a model file without it always means Euler.
 M.model_settings = {}
 function M.set_model_setting(p, name, value)
     M.model_settings[p] = M.model_settings[p] or {}
@@ -98,6 +100,7 @@ function M.init(p)
         m.steps[name] = {}
     end
     m.nsteps = 0
+    m.same_step = nil
 end
 
 function M.record(p, name, value)
@@ -169,8 +172,10 @@ end
 -- First step that counts for min/max: a variable without start value
 -- (an auxiliary computed by a rule) is 0 in step 0 -- nothing has
 -- computed it yet, as in Coach's first table row -- so its extrema
--- start at step 1.
+-- start at step 1.  Not after an RK4 run (m.same_step), where step 0
+-- holds the auxiliaries of the start state.
 local function extrema_from(m, name, data)
+    if m.same_step then return 1 end
     local meta = m.meta and m.meta[name]
     if meta and meta.value == nil and #data > 1 then return 2 end
     return 1
@@ -300,13 +305,14 @@ end
 -- Value of full variable name at step i (0-based), or nothing when
 -- that step was not recorded.  With row = "state", an auxiliary
 -- variable is taken from step i+1: the value computed from the state of
--- step i (see "What a step contains" in the manual).
+-- step i (see "What a step contains" in the manual).  After an RK4 run
+-- (m.same_step) step i already holds that value.
 function M.tex_cell(p, name, i, row)
     local m = M.models[p]
     local data = m and m.steps and m.steps[name]
     if not data then return end
     i = tonumber(i)
-    if row == "state" and m.meta and m.meta[name]
+    if row == "state" and not m.same_step and m.meta and m.meta[name]
        and m.meta[name].type == "aux" then
         i = i + 1
     end
@@ -369,10 +375,13 @@ function M.claim_name(p, fullname)
     M.owner[fullname] = M.owner[fullname] or p
 end
 
+M.rk4_reported = {}   -- prefix -> the RK4 problems already reported
+
 -- Forget everything about model p (its declarations are replayed by
 -- a rebuild, see "Declaration log" in numodel.dtx).
 function M.reset_prefix(p)
     M.models[p] = nil
+    M.rk4_reported[p] = nil
     ensure(p)
     for name, o in pairs(M.owner) do
         if o == p then M.owner[name] = nil end
@@ -2302,6 +2311,7 @@ end
 --     stop = "\\ballY <= 2",          -- nil without \mstop
 --     maxiter = 20000,                 -- \numodelsetup{maxiter}; also
 --                                      -- the exported iteration count
+--     method = "euler",                -- or "rk4"
 --   }
 --
 -- Expressions and units are the detokenized user input: variables
@@ -2322,6 +2332,7 @@ function M.get_model(p)
         maxiter = M.model_setting(p, "maxiter"),
         angles  = M.model_setting(p, "angles"),
         engine  = M.model_setting(p, "engine"),
+        method  = M.model_setting(p, "method"),
         instruction = M.instructions[p] }
     local seen = {}
     for name, meta in var_iter(m) do
@@ -2407,6 +2418,7 @@ function M.dump_model(p)
     out[#out+1] = "maxiter=" .. tostring(g.maxiter)
     out[#out+1] = "angles=" .. tostring(g.angles)
     out[#out+1] = "engine=" .. tostring(g.engine)
+    if g.method ~= "euler" then out[#out+1] = "method=" .. g.method end
     out[#out+1] = ""
     return table.concat(out, "\n")
 end
@@ -2576,10 +2588,11 @@ function M.export_write(path, version, positions, style, gridmaxx)
     L[#L + 1] = string.format("%% numodel-model %d (numodel v%s)",
         M.export_format_version, version)
     L[#L + 1] = string.format(
-        "\\newmodelprefix[angles=%s, engine=%s, maxiter=%d]{%s}",
+        "\\newmodelprefix[angles=%s, engine=%s, maxiter=%d%s]{%s}",
         M.model_setting(p, "angles"),
         cw.engine or M.model_setting(p, "engine"),
-        cw.maxiter or M.model_setting(p, "maxiter"), p)
+        cw.maxiter or M.model_setting(p, "maxiter"),
+        M.model_setting(p, "method") == "rk4" and ", method=rk4" or "", p)
     for _, u in ipairs(X.units) do
         L[#L + 1] = "\\mprovideunit{\\" .. u.name .. "}{" .. u.sym .. "}"
     end
@@ -3018,7 +3031,7 @@ local function tokenize(expr)
             toks[#toks + 1] = { t = "op", s = op == "**" and "^" or op }
             i = i + 2
         elseif c == "{" or c == "(" then
-            toks[#toks + 1] = { t = "(" }; i = i + 1
+            toks[#toks + 1] = { t = "(", brace = c == "{" }; i = i + 1
         elseif c == "}" or c == ")" then
             toks[#toks + 1] = { t = ")" }; i = i + 1
         elseif c == "," then
@@ -3081,7 +3094,7 @@ local function parse(toks, W)
         if tk.t == "(" then
             local e = expr(0)
             if peek() and peek().t == ")" then take() end
-            return { k = "paren", e = e }
+            return { k = "paren", e = e, brace = tk.brace }
         end
         if tk.t == "op" and (tk.s == "-" or tk.s == "+" or tk.s == "!") then
             local e = expr(PREFIX_BP)
@@ -3115,6 +3128,7 @@ local function parse(toks, W)
             end
             if bp <= rbp then break end
             if op ~= "imul" and op ~= "jmul" then take() end
+            local juxt = op == "jmul" or op == "imul"
             if op == "jmul" then op = "*" end
             if op == "?" then
                 local a = expr(0)
@@ -3124,7 +3138,8 @@ local function parse(toks, W)
             elseif op == "^" then
                 left = { k = "bin", op = "^", a = left, b = expr(bp - 1) }
             else
-                left = { k = "bin", op = op, a = left, b = expr(bp) }
+                left = { k = "bin", op = op, a = left, b = expr(bp),
+                    juxt = juxt or nil }
             end
         end
         return left
@@ -3386,18 +3401,18 @@ local function remove_dt(n, dt)
     if n.k == "var" and n.s == dt then return { k = "num", s = "1" } end
     if n.k == "paren" then
         local e = remove_dt(n.e, dt)
-        return e and { k = "paren", e = e }
+        return e and { k = "paren", e = e, brace = n.brace }
     end
     if n.k == "bin" and (n.op == "*" or n.op == "imul") then
         local a = remove_dt(n.a, dt)
         if a then
             if a.k == "num" and a.s == "1" then return n.b end
-            return { k = "bin", op = n.op, a = a, b = n.b }
+            return { k = "bin", op = n.op, a = a, b = n.b, juxt = n.juxt }
         end
         local b = remove_dt(n.b, dt)
         if b then
             if b.k == "num" and b.s == "1" then return n.a end
-            return { k = "bin", op = n.op, a = n.a, b = b }
+            return { k = "bin", op = n.op, a = n.a, b = b, juxt = n.juxt }
         end
     elseif n.k == "bin" and n.op == "/" then
         local a = remove_dt(n.a, dt)
@@ -3406,13 +3421,10 @@ local function remove_dt(n, dt)
     return nil
 end
 
--- A stock rule "X := X + a*dt - b*dt ..." as flows: returns a list of
--- { sign = 1 | -1, expr = <printed rate>, refs = <set> }, or nil and
--- the reason.  target and dt are control-word names (ballV, ballDt).
-function M.plain_flow_terms(expr, target, dt, names, D)
-    if type(D) ~= "table" then D = M.dialects[D or "NL"] end
-    local W = {}
-    local tree = parse(tokenize(expr or ""), W)
+-- A stock rule "X := X + a*dt - b*dt ..." split into its rates: a list
+-- of { sign = 1 | -1, node = <rate> }, or nil, the reason, a code for
+-- it and the term concerned.  target and dt: control-word names.
+local function flow_terms(tree, target, dt)
     local terms = {}
     local function split(n, sign)
         if n.k == "bin" and (n.op == "+" or n.op == "-") then
@@ -3429,13 +3441,19 @@ function M.plain_flow_terms(expr, target, dt, names, D)
     local self, out = 0, {}
     for _, t in ipairs(terms) do
         if t.node.k == "var" and t.node.s == target then
-            if t.sign ~= 1 then return nil, "the stock occurs with a minus sign" end
+            if t.sign ~= 1 then
+                return nil, "the stock occurs with a minus sign", "self", t.node
+            end
             self = self + 1
         else
             local r = remove_dt(t.node, dt)
-            if not r then return nil, "a term without a factor dt" end
+            if not r then
+                return nil, "a term without a factor dt",
+                    collect_refs(t.node, {})[target] and "self"
+                    or collect_refs(t.node, {})[dt] and "dt" or "nodt", t.node
+            end
             if collect_refs(r, {})[dt] then
-                return nil, "a term with dt more than once"
+                return nil, "a term with dt more than once", "dt", t.node
             end
             -- -a*dt parses as (-a)*dt: the minus belongs to the sign.
             local sign = t.sign
@@ -3443,13 +3461,29 @@ function M.plain_flow_terms(expr, target, dt, names, D)
                 if r.k == "neg" then sign = -sign end
                 r = r.e
             end
-            local ctx = { D = D, W = W, names = names or {} }
-            out[#out + 1] = { sign = sign, expr = print_node(r, ctx),
-                refs = collect_refs(r, {}) }
+            out[#out + 1] = { sign = sign, node = r }
         end
     end
-    if self ~= 1 then return nil, "the stock does not occur once on the right" end
-    if #out == 0 then return nil, "no flow" end
+    if self ~= 1 then
+        return nil, "the stock does not occur once on the right", "self", tree
+    end
+    return out
+end
+
+-- The same as printed flows: a list of { sign, expr = <printed rate>,
+-- refs = <set> }, or nil and the reason.
+function M.plain_flow_terms(expr, target, dt, names, D)
+    if type(D) ~= "table" then D = M.dialects[D or "NL"] end
+    local W = {}
+    local terms, why = flow_terms(parse(tokenize(expr or ""), W), target, dt)
+    if not terms then return nil, why end
+    if #terms == 0 then return nil, "no flow" end
+    local ctx = { D = D, W = W, names = names or {} }
+    local out = {}
+    for i, t in ipairs(terms) do
+        out[i] = { sign = t.sign, expr = print_node(t.node, ctx),
+            refs = collect_refs(t.node, {}) }
+    end
     return out, W
 end
 
@@ -3691,9 +3725,417 @@ function M.run_compiled(p, c, init, maxiter, dry)
     if not dry then
         m.steps = series
         m.nsteps = steps
+        m.same_step = nil
     end
     return steps, v, hit
 end
+
+-- ====================================================================
+-- Runge-Kutta of the fourth order (\newmodelprefix[method=rk4])
+-- ====================================================================
+-- The rules stay difference equations as typed, X := X + rate*dt.  For
+-- RK4 they are read as the differential equations dX/dt = rate behind
+-- them, and that system is solved with the classical method, as Coach
+-- 7 does in its graphical and equation modes:
+--
+--   k1 = f(t, y)               k2 = f(t + h/2, y + h/2*k1)
+--   k3 = f(t + h/2, y + h/2*k2)   k4 = f(t + h, y + h*k3)
+--   y := y + h*(k1 + 2*k2 + 2*k3 + k4)/6
+--
+-- Consequences, all described in the manual:
+--   * all stocks change at the same time: the order of the rules does
+--     not matter; auxiliaries are computed in the order of their
+--     dependencies, from the stocks of the same moment;
+--   * a recorded step holds the stocks and the auxiliaries that belong
+--     to them (m.same_step), also in step 0;
+--   * only a model that is a system of differential equations will do.
+--     rk4_analyse says in plain words why another one is not.
+
+-- Tree -> l3fp source (variables as \name), for the rates in
+-- \textmodel.  Parentheses are those of the tree.
+local function unparse(n)
+    local k = n.k
+    if k == "num" or k == "id" then return n.s
+    elseif k == "var" then return "\\" .. n.s .. " "
+    elseif k == "paren" then
+        if n.brace then return "{" .. unparse(n.e) .. "}" end
+        return "(" .. unparse(n.e) .. ")"
+    elseif k == "neg" then return "-" .. unparse(n.e)
+    elseif k == "pos" then return "+" .. unparse(n.e)
+    elseif k == "not" then return "!" .. unparse(n.e)
+    elseif k == "tern" then
+        return unparse(n.c) .. " ? " .. unparse(n.a) .. " : " .. unparse(n.b)
+    elseif k == "call" then
+        local args = {}
+        for i, a in ipairs(n.args) do args[i] = unparse(a) end
+        return n.s .. "(" .. table.concat(args, ", ") .. ")"
+    end
+    local a, b = unparse(n.a), unparse(n.b)
+    if n.juxt then return a .. " " .. b end
+    if n.op == "^" or n.op == "/" then return a .. n.op .. b end
+    return a:gsub("%s+$", "") .. " " .. n.op .. " " .. b
+end
+local function source(n)
+    return trim((unparse(n):gsub(" +([%)}%^/,])", "%1"):gsub("  +", " ")))
+end
+
+-- The rates of flow_terms as one tree: a - b + c.
+local function join_terms(terms)
+    if #terms == 0 then return { k = "num", s = "0" } end
+    local tree
+    for i, t in ipairs(terms) do
+        local e = t.node
+        -- a sum or conditional as one of several terms, or negated
+        if strength(e) <= 40 and (#terms > 1 or t.sign < 0) then
+            e = { k = "paren", e = e }
+        end
+        if i == 1 then
+            tree = t.sign < 0 and { k = "neg", e = e } or e
+        else
+            tree = { k = "bin", op = t.sign < 0 and "-" or "+", a = tree, b = e }
+        end
+    end
+    return tree
+end
+
+-- Analyse the rules { {target, expr}, ... } of model p.  Returns
+--   { time, dt, stocks = { {name, rate} }, aux = { {name, tree} } },
+-- the auxiliaries in the order of their dependencies, a list of
+-- problems (empty: suitable) and a list of notes (warnings).
+function M.rk4_analyse(p, rules)
+    local m = M.models[p]
+    local problems, notes = {}, {}
+    local function short(n)
+        return n:sub(1, #p) == p and #n > #p and n:sub(#p + 1) or n
+    end
+    -- Expressions in messages: short names, no backslashes.
+    local function text(n)
+        return (source(n):gsub("\\(%a+)", short))
+    end
+    local function problem(s) problems[#problems + 1] = s end
+    local tree, order, known, refs = {}, {}, {}, {}
+    for _, n in ipairs(m.varlist) do known[n] = true end
+    for _, r in ipairs(rules) do
+        local W = {}
+        local n, t = r[1], parse(tokenize(r[2] or ""), W)
+        while t.k == "paren" do t = t.e end
+        if #W > 0 then
+            problem("rule for " .. short(n) .. ": " .. W[1])
+        elseif not known[n] then
+            problem("rule for " .. short(n) .. ": there is no \\mvar for it")
+        elseif tree[n] then
+            problem("rule for " .. short(n) .. ": it has more than one rule."
+                .. " With RK4 every variable has one equation; combine them")
+        else
+            tree[n], order[#order + 1] = t, n
+            refs[n] = collect_refs(t, {})
+        end
+    end
+
+    -- The time, t := t + dt, a variable of type system.
+    local time, dt, almost
+    for _, n in ipairs(order) do
+        if not time and refs[n][n] and m.meta and m.meta[n]
+           and m.meta[n].type == "system" then
+            local others = {}
+            for x in pairs(refs[n]) do
+                if x ~= n and known[x] then others[#others + 1] = x end
+            end
+            local t = #others == 1 and flow_terms(tree[n], n, others[1])
+            if t and #t == 1 and t[1].sign == 1 and t[1].node.k == "num"
+               and tonumber(t[1].node.s) == 1 then
+                time, dt = n, others[1]
+            end
+            almost = almost or n
+        end
+    end
+    if not time and almost then
+        problem("rule for " .. short(almost) .. ": '" .. text(tree[almost])
+            .. "' is not of the form " .. short(almost) .. " + dt, with dt a"
+            .. " variable for the time step. RK4 needs that variable: declare"
+            .. " it with \\mvar and use it in the rules of all stocks")
+        return nil, problems, notes
+    elseif not time then
+        problem("there is no rule for the time of the form t + dt, with t a"
+            .. " variable of type system and dt a variable for the time step")
+        return nil, problems, notes
+    end
+    if tree[dt] then
+        problem("rule for " .. short(dt) .. ": the time step must be constant")
+    end
+    local tn, dn = short(time), short(dt)
+
+    -- Stocks (their rule refers to themselves) and auxiliaries.
+    local stocks, is_stock, aux = {}, { [time] = true }, {}
+    local jump = " This is a jump, not a rate of change"
+    local function rate_of(n, t, branch)
+        while t.k == "paren" do t = t.e end
+        if t.k == "tern" then
+            local a = rate_of(n, t.a, true)
+            local b = a and rate_of(n, t.b, true)
+            return b and { k = "tern", c = t.c, a = a, b = b }
+        end
+        local v = short(n)
+        local terms, _, code, term = flow_terms(t, n, dt)
+        if branch and code == "self" and not collect_refs(t, {})[dt] then
+            problem("rule for " .. v .. ": one branch sets " .. v .. " to '"
+                .. text(t) .. "' at once." .. jump
+                .. " (an event such as a bounce or a reset)")
+            return nil
+        end
+        if terms then return join_terms(terms) end
+        if code == "self" then
+            problem("rule for " .. v .. ": '" .. text(t) .. "' is not of the"
+                .. " form " .. v .. " + rate*" .. dn .. ". Write it as " .. v
+                .. " plus or minus terms that each have the factor " .. dn)
+        elseif code == "dt" then
+            problem("rule for " .. v .. ": in the term '" .. text(term)
+                .. "' the time step is not a single factor " .. dn
+                .. ". Give the rate of change only; RK4 takes care of the"
+                .. " change of the rate within a step")
+        elseif term.k == "var" and refs[term.s] and refs[term.s][dt] then
+            local d = short(term.s)
+            problem("rule for " .. v .. ": " .. d .. " is the change during"
+                .. " one step ('" .. text(tree[term.s]) .. "'). Leave out "
+                .. d .. " and write the rate itself times " .. dn .. " in the"
+                .. " rule for " .. v)
+        else
+            problem("rule for " .. v .. ": the term '" .. text(term)
+                .. "' has no factor " .. dn .. ", so it is added in every step,"
+                .. " however small the step is." .. jump)
+        end
+        return nil
+    end
+    local pos = {}
+    for i, n in ipairs(order) do
+        pos[n] = i
+        if n == time or n == dt then
+        elseif refs[n][n] then
+            is_stock[n] = true
+            local r = rate_of(n, tree[n])
+            if r and collect_refs(r, {})[dt] then
+                problem("rule for " .. short(n) .. ": the condition or rate"
+                    .. " uses the time step " .. dn)
+            elseif r then
+                stocks[#stocks + 1] = { n, r }
+            end
+        else
+            aux[#aux + 1] = n
+        end
+    end
+    -- A step quantity in a stock rule is reported there, once.
+    local blamed = table.concat(problems, "\n")
+    for _, n in ipairs(aux) do
+        if refs[n][dt] and not blamed:find(": " .. short(n)
+               .. " is the change during", 1, true) then
+            problem("rule for " .. short(n) .. ": it uses the time step " .. dn
+                .. ". With RK4 only the rules of the stocks do; a change per"
+                .. " step or a difference with the previous step does not exist")
+        end
+    end
+
+    -- Auxiliaries in the order of their dependencies.
+    local is_aux, state, sorted = {}, {}, {}
+    for _, n in ipairs(aux) do is_aux[n] = true end
+    local looped = false
+    local function visit(n, path)
+        if state[n] == 2 or looped then return end
+        path[#path + 1] = n
+        if state[n] == 1 then
+            local names, on = {}, false
+            for _, x in ipairs(path) do
+                if x == n then on = true end
+                if on then names[#names + 1] = short(x) end
+            end
+            problem("the rules for " .. table.concat(names, " -> ")
+                .. " need each other's value. In a computation step by step"
+                .. " that is the value of the previous step; with RK4 there"
+                .. " is no such value")
+            looped = true
+            return
+        end
+        state[n] = 1
+        local list = {}
+        for x in pairs(refs[n]) do if is_aux[x] then list[#list + 1] = x end end
+        table.sort(list, function(a, b) return pos[a] < pos[b] end)
+        for _, x in ipairs(list) do visit(x, path) end
+        path[#path] = nil
+        state[n] = 2
+        sorted[#sorted + 1] = { n, tree[n] }
+    end
+    for _, n in ipairs(aux) do visit(n, {}) end
+
+    -- "V_old := V" before the rule of V, used after it: the step-by-step
+    -- way to remember a value.  With RK4 it is simply equal to V.
+    for _, n in ipairs(aux) do
+        local t = tree[n]
+        if t.k == "var" and is_stock[t.s] and pos[n] < pos[t.s] then
+            for _, x in ipairs(order) do
+                if pos[x] > pos[t.s] and refs[x][n] and refs[x][t.s] then
+                    notes[#notes + 1] = short(n) .. " is always equal to "
+                        .. short(t.s) .. " with RK4, also in the rule for "
+                        .. short(x) .. "; it does not hold the value of the"
+                        .. " previous step"
+                    break
+                end
+            end
+        end
+    end
+    if #stocks == 0 and #problems == 0 then
+        notes[#notes + 1] = "there is no stock, so RK4 and Euler give the"
+            .. " same results"
+    end
+    if #problems > 0 then return nil, problems, notes end
+    return { time = time, dt = dt, stocks = stocks, aux = sorted },
+        problems, notes
+end
+
+-- Analyse and compile.  Returns the compiled model, or nil; then the
+-- problems and the notes.
+function M.rk4_compile(p, rules, stop)
+    if not M.models[p] then return nil, { "unknown model" }, {} end
+    local A, problems, notes = M.rk4_analyse(p, rules)
+    if not A then return nil, problems, notes end
+    local vars = {}
+    for _, name in ipairs(M.models[p].varlist) do vars[name] = true end
+    local env = { H = H, math = math, DEG = DEG }
+    local function compile(tree, what)
+        local ok, src = pcall(to_lua, tree, vars)
+        local f, err
+        if ok then
+            f, err = load("local v = ...; return " .. src, "=numodel rule",
+                "t", env)
+        else err = src end
+        if not f then
+            problems[#problems + 1] = what .. ": " .. tostring(err)
+                .. " (RK4 is computed in Lua, which does not have it)"
+        end
+        return f
+    end
+    local function rule_name(n) return "rule for " .. n:sub(#p + 1) end
+    local c = { time = A.time, dt = A.dt, stocks = {}, aux = {} }
+    for i, r in ipairs(A.stocks) do
+        c.stocks[i] = { r[1], compile(r[2], rule_name(r[1])) }
+    end
+    for i, r in ipairs(A.aux) do
+        c.aux[i] = { r[1], compile(r[2], rule_name(r[1])) }
+    end
+    local W = {}
+    local tree = parse(tokenize(stop or ""), W)
+    if #W > 0 then problems[#problems + 1] = "stop condition: " .. W[1]
+    else c.stop = compile(tree, "stop condition") end
+    if #problems > 0 then return nil, problems, notes end
+    return c, problems, notes
+end
+
+-- Run compiled RK4 model c from the start values init.  The loop is that
+-- of run_compiled (record, count, stop condition, step, safety limit),
+-- so \<prefix>steps, \mstep and the diagrams work alike.
+function M.run_rk4(p, c, init, maxiter, dry)
+    local m = M.models[p]
+    local names, seen, v, series = {}, {}, {}, {}
+    for _, n in ipairs(m.varlist) do
+        if not seen[n] then
+            seen[n] = true
+            names[#names + 1] = n
+            v[n] = (tonumber(init[n]) or 0) + 0.0
+            series[n] = {}
+        end
+    end
+    local stocks, aux, time, h = c.stocks, c.aux, c.time, v[c.dt]
+    local ns, na = #stocks, #aux
+    local function auxiliaries()
+        for i = 1, na do v[aux[i][1]] = aux[i][2](v) end
+    end
+    local function rates()
+        local k = {}
+        for i = 1, ns do k[i] = stocks[i][2](v) end
+        return k
+    end
+    local y = {}
+    -- The state y + f*k at time t.
+    local function state(t, f, k)
+        v[time] = t
+        for i = 1, ns do v[stocks[i][1]] = y[i] + f * k[i] end
+        auxiliaries()
+    end
+    local steps, hit = 0, false
+    auxiliaries()
+    while true do
+        for _, n in ipairs(names) do
+            local s = series[n]; s[#s + 1] = v[n]
+        end
+        steps = steps + 1
+        if c.stop(v) == 1 then break end
+        if steps > maxiter then hit = true; break end
+        local t = v[time]
+        for i = 1, ns do y[i] = v[stocks[i][1]] end
+        local k1 = rates()
+        state(t + h / 2, h / 2, k1); local k2 = rates()
+        state(t + h / 2, h / 2, k2); local k3 = rates()
+        state(t + h, h, k3);         local k4 = rates()
+        local k = {}
+        for i = 1, ns do
+            k[i] = (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]) / 6
+        end
+        state(t + h, h, k)
+    end
+    if not dry then
+        m.steps = series
+        m.nsteps = steps
+        m.same_step = true
+    end
+    return steps, v, hit
+end
+
+-- For \textmodel: the rates of model p as l3fp source, from the rules as
+-- typed.  M.rk4_view = { time = <name>, [<stock>] = { all = <rate> } or
+-- { all, ["true"] = , ["false"] = } for a conditional }; nil when the
+-- model is not suitable, with the problems in M.rk4_problems -- unless
+-- a rule contains macros that are no variable of the model: those are
+-- only known expanded, and \computemodel judges them.
+function M.rk4_prepare_view(p)
+    M.rk4_view, M.rk4_problems = nil, {}
+    local m = M.models[p]
+    if not m then return end
+    local rules, known, foreign = {}, {}, false
+    for _, n in ipairs(m.varlist) do known[n] = true end
+    for i, r in ipairs(m.rules or {}) do
+        rules[i] = { r.target, r.expr }
+        for cs in r.expr:gmatch("\\(%a+)") do
+            if not known[cs] then foreign = true end
+        end
+    end
+    local A, problems = M.rk4_analyse(p, rules)
+    if not A then
+        if not foreign then M.rk4_problems = problems end
+        return
+    end
+    M.rk4_view = { time = A.time }
+    for _, r in ipairs(A.stocks) do
+        local t = r[2]
+        local e = { all = source(t) }
+        if t.k == "tern" and t.a.k ~= "tern" and t.b.k ~= "tern" then
+            e["true"], e["false"] = source(t.a), source(t.b)
+        end
+        M.rk4_view[r[1]] = e
+    end
+end
+function M.tex_rk4_rate(name, key)
+    local e = M.rk4_view and M.rk4_view[name]
+    if type(e) == "table" and e[key] then tex.sprint(-2, e[key]) end
+end
+function M.tex_rk4_count(what)
+    tex.sprint(-2, tostring(#(M["rk4_" .. what] or {})))
+end
+-- Whether the problems of p are new (each error is given once).
+function M.tex_rk4_new_problems(p)
+    local all = table.concat(M.rk4_problems, "\n")
+    local new = all ~= "" and M.rk4_reported[p] ~= all
+    if new then M.rk4_reported[p] = all end
+    tex.sprint(-2, new and "true" or "false")
+end
+
 
 -- A number as TeX gets it back: what \fp_eval would accept, rounded to
 -- 12 significant digits so that binary noise (162.6000000000094 after
@@ -3719,7 +4161,21 @@ M.engine_rules = {}
 function M.engine_add_rule(target, expr)
     M.engine_rules[#M.engine_rules + 1] = { target, expr }
 end
-function M.engine_run(p, stop, maxiter, dry)
+function M.engine_run(p, stop, maxiter, dry, method)
+    if method == "rk4" then
+        local c, problems, notes = M.rk4_compile(p, M.engine_rules, stop)
+        M.engine_rules = {}
+        M.rk4_problems, M.rk4_notes = problems or {}, notes or {}
+        if not c then
+            M.engine_status = "unsuitable"
+            return
+        end
+        local steps, v, hit = M.run_rk4(p, c, M.engine_init or {},
+            tonumber(maxiter), dry)
+        M.engine_result = { steps = steps, values = v, hit = hit }
+        M.engine_status = "ok"
+        return
+    end
     local c, why = M.compile_model(p, M.engine_rules, stop)
     M.engine_rules = {}
     if not c then

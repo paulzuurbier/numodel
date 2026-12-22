@@ -1,0 +1,142 @@
+% Regression test: \newmodelprefix[method=rk4].
+% * the same model with Euler and, as \copymodel[method=rk4], with RK4;
+% * \textmodel of an RK4 model: header "(RK4)", stock rules as
+%   d<stock>/d<time> = <rate>, also for a conditional stock, a blank
+%   rule, aliasright and syntax=FPEVAL (\showrates logs what the rows
+%   of the stocks resolve to);
+% * \tablemodel: a step holds the auxiliaries of the same moment, also
+%   step 0; row=state shows the same;
+% * an unsuitable model: one error with a line per rule, given once,
+%   Euler instead, and the ordinary text model;
+% * a note for a remembered value; engine= is ignored with a warning;
+% * \exportmodel writes method=rk4, \input reads it back;
+% * a syntax= first loaded in the document leaves the spaces alone.
+\input{regression-test.tex}
+\documentclass{article}
+\usepackage[syntax=NL]{numodel}
+\begin{document}
+\START
+\OMIT
+\ExplSyntaxOn
+% \showrates: \textmodel of the current model in a box, then the rates it
+% puts in the rows, one line per variable that has one.
+\NewDocumentCommand \showrates { }
+  {
+    \setbox0=\vbox{\textmodel}
+    \group_begin:
+      \__numodel_rk_prepare:
+      \TYPE{RK4~view:~\bool_if:NTF \l__numodel_rk_view_bool {yes} {no}}
+      \seq_map_inline:Nn \g_mvar_names_seq
+        {
+          \tl_if_exist:cT { l__numodel_rk_ ##1 _all_tl }
+            {
+              \TYPE{d~\tl_use:c {##1text}~/~d~\l__numodel_rk_time_tl\space=~
+                \exp_not:v { l__numodel_rk_ ##1 _all_tl }}
+              \tl_if_exist:cT { l__numodel_rk_ ##1 _true_tl }
+                { \TYPE{\space\space then:~\exp_not:v { l__numodel_rk_ ##1 _true_tl }}
+                  \TYPE{\space\space else:~\exp_not:v { l__numodel_rk_ ##1 _false_tl }} }
+            }
+        }
+    \group_end:
+  }
+\ExplSyntaxOff
+\hfuzz=100pt
+\newcommand\mkvars[2][]{%
+  \newmodelprefix[#1]{#2}
+  \mvar{T}{t}{0}{\s}{3}{system}
+  \mvar{Dt}{\Delta t}{0.5}{\s}{2}{system}
+  \mvar{K}{k}{0.24}{\kg\per\m}{2}{constant}
+  \mvar{V}{v}{0}{\m\per\s}{4}{stock}
+  \mvar{Y}{y}{0}{\m}{4}{stock}
+  \mvar{Fw}{F_w}{}{\N}{4}{aux}
+  \mvar{A}{a}{}{\m\per\s\squared}{4}{aux}}
+\mkvars{e}
+\mrule{Fw}{\eK * \eV^2}
+\mrule{A}{9.81 - \eFw / 80}
+\mrule{V}{\eV + \eA * \eDt}
+\mrule{Y}{\eY + \eV * \eDt}
+\mrule{T}{\eT + \eDt}
+\mstop{\eT >= 5}
+\copymodel[method=rk4]{e}{r}
+\TIMO
+\computemodel
+\TYPE{rk4:   steps \rsteps, y \rY, a from \rAmin\space to \rAmax}
+\OMIT
+\TIMO
+\TYPE{=== text model ===}
+\showrates
+\OMIT
+\copymodel[method=euler]{r}{ee}
+\TIMO
+\computemodel
+\TYPE{euler: steps \eesteps, y \eeY}
+\showrates
+\TYPE{=== tables ===}
+\numodelsetup{debug=true}
+\setbox0=\vbox{\tablemodel[prefix=r, steps=0-2]{T,V,Fw,A}}
+\setbox0=\vbox{\tablemodel[prefix=r, steps=0-2, row=state]{T,V,Fw,A}}
+\numodelsetup{debug=false}
+\TYPE{=== conditional, blank, aliasright, FPEVAL ===}
+\OMIT
+\newmodelprefix[method=rk4]{q}
+\mvar{T}{t}{0}{\s}{2}{system}
+\mvar{Dt}{dt}{1}{\s}{2}{system}
+\mvar{B}{V_B}{0}{\litre}{3}{stock}
+\mvar{C}{V_C}{0}{\litre}{3}{stock}
+\mvar{D}{V_D}{9}{\litre}{3}{stock}
+\mvar{Q}{Q}{2}{\litre\per\s}{3}{constant}
+\mrule*{B}{\qB > 4 ? \qB + (\qQ - 1) * \qDt : \qB}
+\mrule[blank]{C}{\qC + \qQ * \qDt}
+\mrule[aliasright=-\text{leak}]{D}{\qD - \qQ * \qDt}
+\mrule{T}{\qT + \qDt}
+\mstop{\qT >= 5}
+\TIMO
+\showrates
+\OMIT
+\numodelsetup{syntax=FPEVAL}
+\copymodel{q}{qf}
+\TIMO
+\showrates
+\numodelsetup{syntax=NL}
+\TYPE{=== export and back ===}
+\exportmodel[prefix=q]{m019-q.tex}
+% Read back as model z.
+\makeatletter
+\directlua{
+  local f = io.open("m019-q.tex", "rb"); local s = f:read("a"); f:close()
+  texio.write_nl(s:match("\string\\newmodelprefix[^\string\n]*"))
+  s = s:gsub("{q}", "{z}"):gsub("\string\\q(\@percentchar u)", "\string\\z\@percentchar 1")
+  f = io.open("m019-z.tex", "wb"); f:write(s); f:close()
+}
+\makeatother
+\OMIT
+\input{m019-z.tex}
+\TIMO
+\directlua{texio.write_nl("method " .. numodel.get_model("z").method)}
+\showrates
+\TYPE{=== unsuitable: error once, Euler, ordinary text model ===}
+\OMIT
+\mkvars[method=rk4]{b}
+\mrule{Fw}{\bK * \bA}
+\mrule{A}{9.81 - \bFw / 80}
+\mrule{V}{\bY < 0 ? -\bV : \bV + \bA * \bDt}
+\mrule{Y}{\bY + \bV * \bDt + 0.5 * \bA * \bDt^2}
+\mrule{T}{\bT + \bDt}
+\mstop{\bT >= 1}
+\TIMO
+\computemodel
+\TYPE{steps \bsteps}
+\showrates
+\TYPE{=== note, engine ignored ===}
+\OMIT
+\mkvars[method=rk4, engine=compare]{n}
+\mrule{Fw}{\nV}
+\mrule{V}{\nV + 9.81 * \nDt}
+\mrule{Y}{\nY + (\nV + \nFw) / 2 * \nDt}
+\mrule{T}{\nT + \nDt}
+\mstop{\nT >= 1}
+\TIMO
+\computemodel
+\TYPE{y \nY}
+\TYPE{=== End ===}
+\END

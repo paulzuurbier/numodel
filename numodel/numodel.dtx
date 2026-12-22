@@ -545,11 +545,18 @@ end
   {
     \seq_if_in:NnF \g__numodel_loaded_syntax_seq {#1}
       {
+        % The file starts with \ProvidesExplFile, which switches expl3
+        % syntax on.  In a package LaTeX restores it at the end; here the
+        % document would go on without its spaces.
+        \bool_set:Nn \l__numodel_expl_on_bool
+          { \int_compare_p:n { \char_value_catcode:n { `\_ } = 11 } }
         \InputIfFileExists { numodel-#1.def }
           { \seq_gput_right:Nn \g__numodel_loaded_syntax_seq {#1} }
           { \msg_error:nnn { numodel } { unknown-syntax } {#1} }
+        \bool_if:NF \l__numodel_expl_on_bool { \ExplSyntaxOff }
       }
   }
+\bool_new:N \l__numodel_expl_on_bool
 
 \tl_new:N \l__numodel_syntax_tag_tl
 
@@ -892,10 +899,13 @@ end
   }
 
 % Settings of one model: \newmodelprefix[angles=..., engine=...,
-% maxiter=...]{p}.  They win over the document setting (\numodelsetup)
+% maxiter=..., method=...]{p}.  They win over the document setting (\numodelsetup)
 % for that model only, so that a model file read with \input changes
 % no other model.  Kept in a property list "<prefix>/<key>", and in Lua
 % for the exporters; \copymodel passes them on to the copy.
+% method (euler, rk4) has no document setting on purpose: it belongs to
+% the model like its rules, and a model file without it means Euler in
+% every document.
 \prop_new:N \g__numodel_model_settings_prop
 \tl_new:N   \l__numodel_model_prefix_tl
 \cs_generate_variant:Nn \prop_gput:Nnn { Nee }
@@ -917,8 +927,10 @@ end
       { \__numodel_model_set:nn { engine } { \l_keys_choice_tl } } ,
     maxiter .code:n =
       { \__numodel_model_set:nn { maxiter } { \int_eval:n {#1} } } ,
+    method  .choices:nn = { euler , rk4 }
+      { \__numodel_model_set:nn { method } { \l_keys_choice_tl } } ,
   }
-% The setting #2 (angles, engine, maxiter) of model #1: the model's
+% The setting #2 (angles, engine, maxiter, method) of model #1: the model's
 % own, else the document's.  Expandable.
 \cs_new:Npn \__numodel_setting:nn #1#2
   {
@@ -935,11 +947,21 @@ end
         { angles }  { \tl_use:N \g__numodel_angles_tl }
         { engine }  { \tl_use:N \g__numodel_engine_tl }
         { maxiter } { \int_use:N \g_numodel_maxiter_int }
+        { method }  { euler }
       }
+  }
+% Whether the current model is computed with RK4.
+\prg_new_conditional:Npnn \__numodel_if_rk: { T , TF }
+  {
+    \str_if_eq:eeTF
+      { \__numodel_setting:Vn \g_numodel_current_prefix_tl { method } }
+      { rk4 }
+      { \prg_return_true: }
+      { \prg_return_false: }
   }
 \cs_new_protected:Npn \__numodel_copy_settings:nn #1#2
   {
-    \clist_map_inline:nn { angles , engine , maxiter }
+    \clist_map_inline:nn { angles , engine , maxiter , method }
       {
         \prop_get:NnNT \g__numodel_model_settings_prop { #1 / ##1 }
           \l_tmpa_tl
@@ -1940,6 +1962,134 @@ end
       }
   }
 
+% --- A model computed with RK4 (method=rk4) ---------------------------
+% \textmodel shows a stock rule of such a model as the differential
+% equation it stands for: dv/dt = a instead of v = v + a*dt.  Which
+% variable is the time and what the rates are is known only when all
+% rules are, so the row gets the macros below, with the ordinary form
+% as last argument; \textmodel fills in the rates
+% (\__numodel_rk_prepare:) before it typesets the table.  A row that has
+% no rate -- an auxiliary, the time, a model RK4 cannot compute --
+% shows the ordinary form.  An Euler model has none of these macros.
+\bool_new:N \l__numodel_rk_view_bool
+\tl_new:N   \l__numodel_rk_time_tl
+\tl_new:N   \l__numodel_rk_rate_tl
+\tl_new:N   \l__numodel_rk_problems_tl
+% #1 = full name, #2 = its symbol
+\cs_new_protected:Npn \__numodel_rk_lhs:nn #1#2
+  {
+    \tl_if_exist:cTF { l__numodel_rk_ #1 _all_tl }
+      { \frac { \mathrm{d} #2 } { \mathrm{d} \l__numodel_rk_time_tl } }
+      {#2}
+  }
+% #1 = full name, #2 = all, true or false (the branches of a
+% conditional), #3 = the ordinary form
+\cs_new_protected:Npn \__numodel_rk_rhs:nnn #1#2#3
+  { \tl_if_exist:cTF { l__numodel_rk_ #1 _ #2 _tl } { \tl_use:c { l__numodel_rk_ #1 _ #2 _tl } } {#3} }
+% Wrap the symbol, unless aliasleft gives the left-hand side.
+\cs_new_protected:Npn \__numodel_rk_wrap_lhs:
+  {
+    \__numodel_if_rk:T
+      {
+        \tl_if_blank:VT \l__numodel_aliasleft_tl
+          {
+            \tl_set:Ne \l__numodel_lhs_tl
+              {
+                \exp_not:N \__numodel_rk_lhs:nn { \l__numodel_fullname_tl }
+                  { \exp_not:V \l__numodel_lhs_tl }
+              }
+          }
+      }
+  }
+\cs_new_protected:Npn \__numodel_rk_wrap_rhs:Nn #1#2
+  {
+    \__numodel_if_rk:T
+      {
+        \tl_set:Ne #1
+          {
+            \exp_not:N \__numodel_rk_rhs:nnn { \l__numodel_fullname_tl } {#2}
+              { \exp_not:V #1 }
+          }
+      }
+  }
+% In \textmodel, inside its group: the rates as display token lists.
+% The rate comes from Lua as l3fp source and goes through the same
+% rewrite as a rule.
+\cs_generate_variant:Nn \tl_set_rescan:Nnn { Nne }
+\cs_new_protected:Npn \__numodel_rk_prepare:
+  {
+    \bool_set_false:N \l__numodel_rk_view_bool
+    \__numodel_if_rk:T
+      {
+        \lua_now:e { numodel.rk4_prepare_view("\g_numodel_current_prefix_tl") }
+        \__numodel_rk_report:
+        \str_if_eq:eeT
+          { \lua_now:n { tex.sprint(-2, numodel.rk4_view ~ and ~ "true" ~ or ~ "") } }
+          { true }
+          {
+            \bool_set_true:N \l__numodel_rk_view_bool
+            \tl_set:Ne \l__numodel_rk_time_tl
+              { \exp_not:v { \lua_now:n { tex.sprint(-2, numodel.rk4_view.time) } text } }
+            \seq_map_inline:Nn \g_mvar_names_seq
+              { \clist_map_inline:nn { all , true , false } { \__numodel_rk_set_rate:nn {##1} {####1} } }
+          }
+      }
+  }
+\cs_new_protected:Npn \__numodel_rk_set_rate:nn #1#2
+  {
+    \tl_set_rescan:Nne \l__numodel_rk_rate_tl
+      { \cctab_select:N \c_document_cctab }
+      { \lua_now:n { numodel.tex_rk4_rate("#1", "#2") } }
+    \tl_if_blank:VF \l__numodel_rk_rate_tl
+      {
+        \bool_if:NTF \g__numodel_fpeval_bool
+          { \__numodel_vars_to_display_fpeval:N \l__numodel_rk_rate_tl }
+          { \__numodel_vars_to_display:N \l__numodel_rk_rate_tl }
+        \tl_set_eq:cN { l__numodel_rk_ #1 _ #2 _tl } \l__numodel_rk_rate_tl
+      }
+  }
+
+% The model is no system of differential equations: say why, for every
+% rule concerned, once per model.  The list is a macro in the text of
+% the message, because the arguments of a message are taken as strings.
+\msg_new:nnnn { numodel } { rk4-unsuitable }
+  {
+    Model~'#1'~cannot~be~computed~with~method=rk4: \l__numodel_rk_problems_tl
+    \\ It~is~computed~with~Euler~instead.
+  }
+  {
+    RK4~solves~differential~equations.~Every~stock~needs~a~rule~of~the~
+    form~X~+~rate*dt,~and~no~rule~may~use~a~value~of~the~previous~step.~
+    Change~the~rules~named~above,~or~leave~out~method=rk4.~See~the~
+    section~"Euler~and~RK4"~of~the~numodel~manual.
+  }
+\msg_new:nnn { numodel } { rk4-note }
+  { Model~'#1',~method=rk4:~#2. }
+\msg_new:nnn { numodel } { rk4-engine }
+  {
+    Model~'#1':~method=rk4~is~computed~in~Lua;~engine=#2~is~ignored.
+  }
+\cs_new_protected:Npn \__numodel_rk_report:
+  {
+    \str_if_eq:eeT
+      { \lua_now:e { numodel.tex_rk4_new_problems("\g_numodel_current_prefix_tl") } }
+      { true }
+      {
+        \tl_clear:N \l__numodel_rk_problems_tl
+        \int_step_inline:nn
+          { \lua_now:n { numodel.tex_rk4_count("problems") } }
+          {
+            \tl_put_right:Ne \l__numodel_rk_problems_tl
+              {
+                \exp_not:n { \\ - \  }
+                \lua_now:n { tex.sprint(-2, numodel.rk4_problems[##1]) } .
+              }
+          }
+        \msg_error:nne { numodel } { rk4-unsuitable }
+          { \g_numodel_current_prefix_tl }
+      }
+  }
+
 % Executes one \mrule declaration (#1 = star as a boolean) in the
 % current model; the public \mrule logs it first.
 \cs_new_protected:Npn \__numodel_mrule_exec:nnnn #1#2#3#4 {%
@@ -1969,6 +2119,7 @@ end
     \tl_if_blank:VTF \l__numodel_aliasleft_tl
       { \tl_set:Ne \l__numodel_lhs_tl { \exp_not:v { \l__numodel_fullname_tl text } } }
       { \tl_set_eq:NN \l__numodel_lhs_tl \l__numodel_aliasleft_tl }
+    \__numodel_rk_wrap_lhs:
     % Generate display
     \tl_if_blank:VTF \l__numodel_alias_tl
       {
@@ -1981,6 +2132,7 @@ end
               {
                 \tl_set:Nn \l__numodel_rhs_tl {#3}
                 \__numodel_vars_to_display_fpeval:N \l__numodel_rhs_tl
+                \__numodel_rk_wrap_rhs:Nn \l__numodel_rhs_tl { all }
                 \tl_set:Ne \l__numodel_display_tl
                   {
                     \exp_not:n { \__numodel_fpeval_render:nn }
@@ -1993,6 +2145,8 @@ end
             \__numodel_parse_ternary:nN {#3} \l__numodel_display_tl
             \bool_if:NTF \l__numodel_is_ternary_bool
               {
+                \__numodel_rk_wrap_rhs:Nn \l__numodel_true_tl { true }
+                \__numodel_rk_wrap_rhs:Nn \l__numodel_false_tl { false }
                 \IfBooleanTF {#1}
                   {
                     % Starred ternary -> multiline IF/THEN/ELSE/ENDIF
@@ -2050,6 +2204,7 @@ end
                 % Ordinary assignment: lhs = rhs
                 \tl_set:Nn \l__numodel_rhs_tl {#3}
                 \__numodel_vars_to_display:N \l__numodel_rhs_tl
+                \__numodel_rk_wrap_rhs:Nn \l__numodel_rhs_tl { all }
                 \__numodel_debug:n{MRULE~rhs~after:~\tl_to_str:N \l__numodel_rhs_tl}
                 \tl_set:Ne \l__numodel_display_tl
                   {
@@ -2639,14 +2794,16 @@ end
       }
   }
 
-% \copymodel[<Name>=<value>, blank={<targets>}]{source}{copy}: a new
+% \copymodel[<Name>=<value>, blank={<targets>}, method=<method>]
+% {source}{copy}: a new
 % model with the declarations of source, references renamed
 % (\sprongV -> \foutV); start values and blank rules adjusted by the
 % keys.  The copy becomes the current model; change it further with
 % the ordinary commands.  A snapshot: later changes to source do not
 % reach the copy.  Not copied: computed results, diagrams, and
 % the instruction text (modelinstruction).  The settings of the model
-% (angles, engine, maxiter) are copied.
+% (angles, engine, maxiter, method) are copied; method= changes that
+% one, to compare Euler and RK4.
 \NewDocumentCommand{\copymodel}{ O{} m m }
   {
     \seq_if_in:NnTF \g_numodel_prefixes_seq {#2}
@@ -2685,8 +2842,18 @@ end
   }
 \cs_new_protected:Npn \__numodel_copy_key:nn #1#2
   { \__numodel_copy_key:nnn {#1} {#2} { } }
-% Name=value: the start value of a variable; blank={...}: blank rules.
+% Name=value: the start value of a variable; blank={...}: blank rules;
+% method=euler|rk4: the method of the copy.
 \cs_new_protected:Npn \__numodel_copy_key:nnn #1#2#3
+  {
+    \str_if_eq:nnTF {#2} { method }
+      {
+        \tl_set:Nn \l__numodel_model_prefix_tl {#1}
+        \keys_set:nn { numodel / model } { method = #3 }
+      }
+      { \__numodel_copy_key_aux:nnn {#1} {#2} {#3} }
+  }
+\cs_new_protected:Npn \__numodel_copy_key_aux:nnn #1#2#3
   {
     \str_if_eq:nnTF {#2} { blank }
       {
@@ -3226,7 +3393,12 @@ end
     \tl_gput_right:Nn \g__numodel_table_tl
       { [theme={numodel}]{colspec={r|l|l}, rowhead=1} & \textbf }
     \tl_gput_right:Ne \g__numodel_table_tl
-      { { \__numodel_kw:n {th_model} } }
+      {
+        {
+          \__numodel_kw:n {th_model}
+          \bool_if:NT \l__numodel_rk_view_bool { ~ (RK4) }
+        }
+      }
     \tl_gput_right:Nn \g__numodel_table_tl
       { & \textbf }
     \tl_gput_right:Ne \g__numodel_table_tl
@@ -3316,6 +3488,7 @@ end
       \group_begin:
         \bool_if:NT \l__numodel_tm_inbox_bool { \centering }
         \__numodel_apply_dsep:
+        \__numodel_rk_prepare:
         \__numodel_build_table:
         \__numodel_debug:n{TEXTMODEL~table:~\tl_to_str:N \g__numodel_table_tl}
         \tl_use:N \g__numodel_table_tl
@@ -3636,6 +3809,8 @@ end
 % expanded (a \defqty value, a document constant), so that only
 % variables, numbers and l3fp syntax reach the compiler.  Sets
 % \l__numodel_engine_status_tl to "ok" or the reason it cannot be used.
+% \l__numodel_eff_method_tl: euler or rk4.
+\tl_new:N \l__numodel_eff_method_tl
 \cs_new_protected:Npn \__numodel_engine_run:n #1
   {
     \__numodel_reset_values:
@@ -3652,7 +3827,8 @@ end
       \tl_set:Ne \l__numodel_engine_expr_tl { \g_numodel_stop_expr_tl }
       \directlua{ numodel.engine_run("\g_numodel_current_prefix_tl",
         "\luaescapestring{ \tl_to_str:N \l__numodel_engine_expr_tl }",
-        \int_use:N \l__numodel_eff_maxiter_int, #1) }
+        \int_use:N \l__numodel_eff_maxiter_int, #1,
+        "\l__numodel_eff_method_tl") }
     \group_end:
     \tl_set:Ne \l__numodel_engine_status_tl
       { \directlua{ tex.sprint(-2, numodel.engine_status) } }
@@ -3678,10 +3854,67 @@ end
   { engine=compare:~Lua~and~\token_to_str:N \fp_eval:n\space agree~
     for~model~'#1'. }
 
+% After a Lua run: it has stored the series; set the final values and
+% the step count as the fpeval loop does.
+\cs_new_protected:Npn \__numodel_engine_store:
+  {
+    \seq_map_inline:Nn \g_mvar_names_seq
+      {
+        \cs_gset:cpe {##1}
+          {
+            \directlua{ tex.sprint(numodel.tex_number(
+              numodel.engine_result.values["##1"])) }
+          }
+      }
+    \int_gset:Nn \g_numodel_steps_int
+      { \directlua{ tex.sprint(numodel.engine_result.steps) } }
+    \directlua{ if~numodel.engine_result.hit~then~
+      tex.sprint(string.char(92).."numodelmaxiterwarning")~end }
+  }
+
+% method=rk4: always in Lua.  A model that is no system of differential
+% equations is an error, after which it is computed with Euler, so that
+% the rest of the document still compiles.
+\cs_new_protected:Npn \__numodel_compute_rk:
+  {
+    \str_if_eq:VnF \l__numodel_eff_engine_tl { lua }
+      {
+        \msg_warning:nnee { numodel } { rk4-engine }
+          { \g_numodel_current_prefix_tl } { \l__numodel_eff_engine_tl }
+      }
+    \tl_set:Nn \l__numodel_eff_method_tl { rk4 }
+    \__numodel_engine_run:n { false }
+    \int_step_inline:nn
+      { \lua_now:n { numodel.tex_rk4_count("notes") } }
+      {
+        \msg_warning:nnee { numodel } { rk4-note }
+          { \g_numodel_current_prefix_tl }
+          { \lua_now:n { tex.sprint(-2, numodel.rk4_notes[##1]) } }
+      }
+    \str_if_eq:VnTF \l__numodel_engine_status_tl { ok }
+      { \__numodel_engine_store: }
+      {
+        \__numodel_rk_report:
+        \__numodel_compute_euler:
+      }
+  }
 \cs_new_protected:Npn \__numodel_compute_body:
   {
     \tl_if_empty:NT \g_numodel_stop_expr_tl
       { \msg_error:nn { numodel } { no-stop } }
+    \__numodel_if_rk:TF
+      { \__numodel_compute_rk: }
+      { \__numodel_compute_euler: }
+    \__numodel_set_minmax_from_lua:
+    % Public per-prefix step-count accessor: \<prefix>steps holds the
+    % number of recorded samples (= iterations of the loop above).
+    \cs_gset:cpe { \g_numodel_current_prefix_tl steps }
+      { \int_use:N \g_numodel_steps_int }
+  }
+
+\cs_new_protected:Npn \__numodel_compute_euler:
+  {
+    \tl_set:Nn \l__numodel_eff_method_tl { euler }
     \str_case:VnF \l__numodel_eff_engine_tl
       {
         { lua }
@@ -3689,20 +3922,7 @@ end
             \__numodel_engine_run:n { false }
             \str_if_eq:VnTF \l__numodel_engine_status_tl { ok }
               {
-                % The Lua run has stored the series; set the final
-                % values and the step count as the fpeval loop does.
-                \seq_map_inline:Nn \g_mvar_names_seq
-                  {
-                    \cs_gset:cpe {##1}
-                      {
-                        \directlua{ tex.sprint(numodel.tex_number(
-                          numodel.engine_result.values["##1"])) }
-                      }
-                  }
-                \int_gset:Nn \g_numodel_steps_int
-                  { \directlua{ tex.sprint(numodel.engine_result.steps) } }
-                \directlua{ if~numodel.engine_result.hit~then~
-                  tex.sprint(string.char(92).."numodelmaxiterwarning")~end }
+                \__numodel_engine_store:
               }
               {
                 \msg_info:nnee { numodel } { engine-fallback }
@@ -3741,11 +3961,6 @@ end
           }
       }
       { \__numodel_compute_fpeval: }
-    \__numodel_set_minmax_from_lua:
-    % Public per-prefix step-count accessor: \<prefix>steps holds the
-    % number of recorded samples (= iterations of the loop above).
-    \cs_gset:cpe { \g_numodel_current_prefix_tl steps }
-      { \int_use:N \g_numodel_steps_int }
   }
 
 % On-demand coordinates from Lua (after \computemodel).  Arguments

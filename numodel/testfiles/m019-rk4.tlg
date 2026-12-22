@@ -1,0 +1,57 @@
+This is a generated file for the l3build validation system.
+Don't change this file in any respect.
+rk4: steps 11, y 110.00541392, a from 5.07015520283 to 9.81
+=== text model ===
+\g__cctab_tmpiii_cctab=\catcodetable...
+LaTeX Font Info:    Trying to load font information for U+msa on input line ....
+LaTeX Font Info:    Trying to load font information for U+msb on input line ....
+\g__cctab_tmpii_cctab=\catcodetable...
+RK4 view: yes
+d v / d t = a
+d y / d t = v
+euler: steps 11, y 121.956931076
+RK4 view: no
+=== tables ===
+TABLEMODEL body: \begin {tblr}{colspec={*{4}{c}},hlines,vlines,row{1}={font=\bfseries },}$t$ (\unit {\s })&$v$ (\unit {\m \per \s })&$F_w$ (\unit {\N })&$a$ (\unit {\m \per \s \squared })\\\num [round-mode=figures,round-precision=3,exponent-mode=threshold,exponent-thresholds=-3:3,]{0}&\num [round-mode=figures,round-precision=4,exponent-mode=threshold,exponent-thresholds=-3:4,]{0}&\num [round-mode=figures,round-precision=4,exponent-mode=threshold,exponent-thresholds=-3:4,]{0}&\num [round-mode=figures,round-precision=4,exponent-mode=threshold,exponent-thresholds=-3:4,]{9.81}\\\num [round-mode=figures,round-precision=3,exponent-mode=threshold,exponent-thresholds=-3:3,]{0.5}&\num [round-mode=figures,round-precision=4,exponent-mode=threshold,exponent-thresholds=-3:4,]{4.89300356598}&\num [round-mode=figures,round-precision=4,exponent-mode=threshold,exponent-thresholds=-3:4,]{5.7459561352}&\num [round-mode=figures,round-precision=4,exponent-mode=threshold,exponent-thresholds=-3:4,]{9.73817554831}\\\num [round-mode=figures,round-precision=3,exponent-mode=threshold,exponent-thresholds=-3:3,]{1}&\num [round-mode=figures,round-precision=4,exponent-mode=threshold,exponent-thresholds=-3:4,]{9.71487884133}&\num [round-mode=figures,round-precision=4,exponent-mode=threshold,exponent-thresholds=-3:4,]{22.6509290164}&\num [round-mode=figures,round-precision=4,exponent-mode=threshold,exponent-thresholds=-3:4,]{9.52686338729}\\\end {tblr}
+TABLEMODEL body: \begin {tblr}{colspec={*{4}{c}},hlines,vlines,row{1}={font=\bfseries },}$t$ (\unit {\s })&$v$ (\unit {\m \per \s })&$F_w$ (\unit {\N })&$a$ (\unit {\m \per \s \squared })\\\num [round-mode=figures,round-precision=3,exponent-mode=threshold,exponent-thresholds=-3:3,]{0}&\num [round-mode=figures,round-precision=4,exponent-mode=threshold,exponent-thresholds=-3:4,]{0}&\num [round-mode=figures,round-precision=4,exponent-mode=threshold,exponent-thresholds=-3:4,]{0}&\num [round-mode=figures,round-precision=4,exponent-mode=threshold,exponent-thresholds=-3:4,]{9.81}\\\num [round-mode=figures,round-precision=3,exponent-mode=threshold,exponent-thresholds=-3:3,]{0.5}&\num [round-mode=figures,round-precision=4,exponent-mode=threshold,exponent-thresholds=-3:4,]{4.89300356598}&\num [round-mode=figures,round-precision=4,exponent-mode=threshold,exponent-thresholds=-3:4,]{5.7459561352}&\num [round-mode=figures,round-precision=4,exponent-mode=threshold,exponent-thresholds=-3:4,]{9.73817554831}\\\num [round-mode=figures,round-precision=3,exponent-mode=threshold,exponent-thresholds=-3:3,]{1}&\num [round-mode=figures,round-precision=4,exponent-mode=threshold,exponent-thresholds=-3:4,]{9.71487884133}&\num [round-mode=figures,round-precision=4,exponent-mode=threshold,exponent-thresholds=-3:4,]{22.6509290164}&\num [round-mode=figures,round-precision=4,exponent-mode=threshold,exponent-thresholds=-3:4,]{9.52686338729}\\\end {tblr}
+=== conditional, blank, aliasright, FPEVAL ===
+RK4 view: yes
+d V_B / d t = V_B> 4 ? Q- 1 : 0
+  then: Q- 1
+  else: 0
+d V_C / d t = Q
+d V_D / d t = -Q
+RK4 view: yes
+d V_B / d t = \ensuremath {V_B}> 4 ? \ensuremath {Q}- 1 : 0
+  then: \ensuremath {Q}- 1
+  else: 0
+d V_C / d t = \ensuremath {Q}
+d V_D / d t = -\ensuremath {Q}
+=== export and back ===
+Package numodel Info: Wrote model file 'm019-q.tex'.
+\newmodelprefix[angles=radians, engine=lua, maxiter=20000, method=rk4]{q}
+method rk4
+RK4 view: yes
+d V_B / d t = V_B> 4 ? Q- 1 : 0
+  then: Q- 1
+  else: 0
+d V_C / d t = Q
+d V_D / d t = -Q
+=== unsuitable: error once, Euler, ordinary text model ===
+! Package numodel Error: Model 'b' cannot be computed with method=rk4:
+(numodel)                - rule for V: one branch sets V to '-V' at once. This is a jump, not a rate of change (an event such as a bounce or a reset).
+(numodel)                - rule for Y: in the term '0.5 * A * Dt^2' the time step is not a single factor Dt. Give the rate of change only; RK4 takes care of the change of the rate within a step.
+(numodel)                - the rules for Fw -> A -> Fw need each other's value. In a computation step by step that is the value of the previous step; with RK4 there is no such value.
+(numodel)                It is computed with Euler instead.
+For immediate help type H <return>.
+ ...                                              
+l. ...\TYPE
+           {steps \bsteps}
+RK4 solves differential equations. Every stock needs a rule of the form X + rate*dt, and no rule may use a value of the previous step. Change the rules named above, or leave out method=rk4. See the section "Euler and RK4" of the numodel manual.
+steps 3
+RK4 view: no
+=== note, engine ignored ===
+Package numodel Warning: Model 'n': method=rk4 is computed in Lua; engine=compare is ignored.
+Package numodel Warning: Model 'n', method=rk4: Fw is always equal to V with RK4, also in the rule for Y; it does not hold the value of the previous step.
+y 4.905
+=== End ===

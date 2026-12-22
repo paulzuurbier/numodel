@@ -1,0 +1,44 @@
+% Regression test: \coachmodel of a model with method=rk4.  In graphical
+% mode Coach computes it with RK4 and shows differential equations; a
+% text model in Coach is computed with Euler, which gives a warning.  A
+% model without method=rk4 stays Euler with difference equations.
+\input{regression-test.tex}
+\documentclass{article}
+\usepackage[syntax=NL]{numodel}
+\usepackage{numodel-coach}
+\begin{document}
+\START
+\OMIT
+\newmodelprefix[method=rk4]{r}
+\mvar{T}{t}{0}{\s}{2}{systeem}
+\mvar{Dt}{dt}{1}{\s}{2}{systeem}
+\mvar{A}{V_A}{100}{\litre}{3}{voorraad}
+\mvar{Q}{Q}{}{\litre\per\s}{3}{hulp}
+\mrule{Q}{0.1 * \rA}
+\mrule{A}{\rA - \rQ * \rDt}
+\mrule{T}{\rT + \rDt}
+\mstop{\rT >= 60}
+\computemodel
+\TIMO
+\newcommand\showxml[1]{\directlua{
+  local f = io.open("#1.cma7", "rb")
+  local d = f:read("a"); f:close()
+  for _, it in ipairs(numodelcoach.parse(d).items) do
+    if it[2] == "ModelXML" then
+      local xml = it[4][1][5]:sub(5)
+      texio.write_nl("#1: " .. tostring(xml:match("<method>.-</method>"))
+        .. " " .. tostring(xml:match("<notation>.-</notation>")))
+    end
+  end}}
+\TYPE{=== mode=graphic ===}
+\coachmodel[mode=graphic]{rk-graphic}
+\showxml{rk-graphic}
+\TYPE{=== mode=text ===}
+\coachmodel{rk-text}
+\TYPE{=== Euler ===}
+\copymodel[method=euler]{r}{e}
+\computemodel
+\coachmodel[mode=graphic]{euler-graphic}
+\showxml{euler-graphic}
+\TYPE{=== End ===}
+\END

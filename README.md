@@ -12,7 +12,7 @@ may still occur.
 
 | Module | Purpose |
 |---|---|
-| [`numodel`](#numodel) | The modelling engine: declare a model, compute it (Euler, in Lua), typeset it as a text model, a Forrester stock-and-flow diagram and graphs. |
+| [`numodel`](#numodel) | The modelling engine: declare a model, compute it (Euler or RK4, in Lua), typeset it as a text model, a Forrester stock-and-flow diagram and graphs. |
 | [`numodel-plot`](#numodel-plot) | PGFPlots layer that sizes plots to a clean tick lattice, with configurable axis-label formats. Also usable on its own. |
 | [`numodel-coach`](#numodel-coach) | Exports a `numodel` model as a CMA Coach 7 modelling activity (`.cma7`). |
 

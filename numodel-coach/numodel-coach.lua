@@ -1114,8 +1114,9 @@ function C.graphic_xml(p, r, g, opts, note)
         "  <start>" .. num_text(t0) .. "</start>",
         "  <stop>" .. num_text(t0 + step * g.maxiter) .. "</stop>",
         "  <step>" .. num_text(step) .. "</step>",
-        "  <method>Euler</method>",
-        "  <notation>difference</notation>",
+        "  <method>" .. (g.method == "rk4" and "RK4" or "Euler") .. "</method>",
+        "  <notation>" .. (g.method == "rk4" and "differential"
+            or "difference") .. "</notation>",
         "  <usestopcondition>" .. tostring(stop ~= nil) .. "</usestopcondition>",
         "  <stopcondition>" .. xml_esc(stop and not (open and stop.blank)
             and pe(stop.expr) or "") .. "</stopcondition>",
@@ -1161,6 +1162,15 @@ function C.from_model(p, opts)
             W[#W + 1] = "no graphical model: " .. table.concat(why, "; ")
                 .. "; written as a text model"
         end
+    end
+    -- method=rk4: a setting of Coach's graphical mode (see graphic_xml).
+    -- The text mode has no such setting: when Coach turns a graphical RK4
+    -- model into text it writes the whole algorithm out as a program.
+    -- numodel writes the rules, which are the Euler steps.
+    if g.method == "rk4" and not graphic_xml then
+        W[#W + 1] = "the model uses method=rk4, but a text model in Coach"
+            .. " computes its rules with Euler, so Coach gives other values;"
+            .. " RK4 is available in the graphical mode (mode=graphic)"
     end
     local instruction
     if numodel.get_instruction(p) then

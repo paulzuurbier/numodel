@@ -13,6 +13,11 @@ and the bundle adheres to [Semantic Versioning](https://semver.org/).
 
 ### numodel
 
+#### Fixed
+- `\numodelsetup{syntax=...}` in the document, with a language that was
+  not loaded yet, left expl3 syntax on: from there on the document lost
+  its spaces.
+
 #### Changed
 - `gridx=-1` and `gridy=-1` are now a position like any other number,
   no longer "automatic". Automatic placement is the absence of the key
@@ -39,6 +44,19 @@ and the bundle adheres to [Semantic Versioning](https://semver.org/).
   across. A longer name runs over the edge of the shape.
 
 #### Added
+- RK4: `\newmodelprefix[method=rk4]{p}` computes a model with the
+  classical fourth-order Runge-Kutta method instead of Euler, with the
+  same fixed time step. The rules stay as they are; `\textmodel` shows
+  the stock rules as differential equations (dv/dt = a) under the
+  heading "model (RK4)". A model that is no system of differential
+  equations (a bounce, a change per step, a value of the previous step,
+  an algebraic loop, ...) gives an error that names each rule and the
+  reason, and is computed with Euler. `\copymodel[method=rk4]` makes an
+  RK4 copy. After RK4 a step holds the auxiliary variables of the same
+  moment. A model file has `method=rk4` in its `\newmodelprefix` line
+  (only then; the format version stays 1); `numodel.get_model(p).method`
+  gives it to exporters. Manual section "Euler and RK4". Tests
+  `test_rk4.lua` and `m019-rk4`.
 - Key `blank-mark` (`\numodelsetup` and per `\textmodel`): what a gap shows
   in the pupil's version, instead of the fixed `\cdots` (rule, stop
   condition and start value). For instance a dotted line to write on,
@@ -48,6 +66,13 @@ and the bundle adheres to [Semantic Versioning](https://semver.org/).
 - A warning when fixed positions overlap: two fixed variables on the
   same spot, or a fixed variable where a valve of a fixed stock goes.
   `numodel.dump_layout` lists them under `overlaps:`.
+
+### numodel-coach
+
+#### Added
+- A model with `method=rk4` exported with `mode=graphic` gets Coach's RK4
+  method and differential notation. As a text model Coach computes it
+  with Euler, which gives a warning. Regression test `c009-rk4`.
 
 ## [0.15.0] — 2026-11-30
 
