@@ -11,6 +11,14 @@ and the bundle adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.16.0] — 2026-12-22
+
+A model can be computed with the more accurate Runge-Kutta method
+(`method=rk4`) instead of Euler; the text model then shows differential
+equations, and Coach's graphical model gets the same method. The gaps in
+the pupil's version can have a look of their own (`blank-mark`), and
+the automatic placement of stock-and-flow diagrams is improved.
+
 ### numodel
 
 #### Fixed
@@ -73,6 +81,10 @@ and the bundle adheres to [Semantic Versioning](https://semver.org/).
 - A model with `method=rk4` exported with `mode=graphic` gets Coach's RK4
   method and differential notation. As a text model Coach computes it
   with Euler, which gives a warning. Regression test `c009-rk4`.
+
+### numodel-plot
+
+Version-sync release; no functional changes.
 
 ## [0.15.0] — 2026-11-30
 

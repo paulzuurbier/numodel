@@ -92,7 +92,7 @@ uploadconfig = {
   summary     = "Numerical physics models with Forrester diagrams, auto-sized plots and Coach export",
   description = [[
 A LuaLaTeX bundle for writing and rendering numerical models
-(Euler-integrated dynamical systems) directly inside LaTeX documents,
+(dynamical systems, integrated with Euler or RK4) in LaTeX documents,
 aimed at physics teaching material.  The bundle contains numodel
 (the modelling engine with stock-and-flow diagrams), numodel-plot
 (a PGFPlots styling layer that auto-sizes plots to whole-number tick

@@ -1,0 +1,83 @@
+numodel-bundle v0.16.0
+
+numodel lets you declare a numerical model once in LaTeX -- variables
+with start values and units, rules, a stop condition -- and typesets
+it in every form physics teaching needs: the text model, the Forrester
+stock-and-flow diagram, graphs and tables of the computed results, and
+a CMA Coach 7 activity for pupils.  This is the first announcement
+since v0.10.0; a summary of what has been added in between.
+
+Design and test your models in the browser
+------------------------------------------
+The web app Modelleren, by the same author, works with numodel's model
+files:
+
+    https://modelleren.toetswikkels.nl/
+
+Type the rules, see the text model and the stock-and-flow diagram side
+by side, run the model and look at the graph and the table, until it
+does what you want.  Then save it and read it into your document:
+
+    \input{free-fall}
+
+The other way round, \exportmodel writes a model from a document to
+such a file.  It consists of ordinary numodel commands, and the format
+is specified in the manual, so other programs can use it too.
+
+More accurate, and much faster
+------------------------------
+* New in this release: RK4.  \newmodelprefix[method=rk4]{fall} computes
+  a model with the classical Runge-Kutta method instead of Euler, with
+  the same time step.  A fall with drag, in ten steps of 0.5 s: Euler is
+  11% off, RK4 less than 0.001%.  The rules stay as they are; the text
+  model shows them as differential equations.  If a model is not
+  suitable, numodel says which rule is the reason, and why.
+* Models are now computed by compiling the rules to Lua, some hundreds
+  of times faster than before: a model of 8000 steps takes a few
+  hundredths of a second.
+
+For exercises and teaching material
+-----------------------------------
+* Pupil's and answer version from one source: mark a rule, start value
+  or stop condition as "blank" and it becomes a gap, or is shown in
+  full in the answers.  The look of the gap can be chosen.
+* \tablemodel typesets a table of computed values, also with cells for
+  the pupil to fill in.
+* \copymodel makes a variant of a model: another start value, one wrong
+  rule, an extra force.
+* \mstepat gives a computed value at a certain moment, for use in the
+  text.
+* Start values can be shown as typed, and quantities with a fixed
+  number of decimals.
+* \diagrammodel has many more options: captions, legends, equal scales,
+  non-floating diagrams, and any pgfplots option.
+
+Better stock-and-flow diagrams
+------------------------------
+* \graphicmodel now draws every flow in the model, including closed
+  loops, such as two tanks that exchange water or an SIRS model.
+* The automatic placement has been thoroughly revised, and variables
+  can also be placed by hand, between two columns if need be.
+
+Coach 7
+-------
+* numodel-coach writes Coach's graphical model as well as its text
+  model, with RK4 if the model uses it.
+* The pupil's version, with gaps to complete, can be exported too.
+
+numodel-plot
+------------
+* Equal scales on both axes, support for siunitx 3.6, and several
+  corrections.
+
+When you update from v0.10.0
+----------------------------
+* The Lua computation is the default; engine=fpeval gives the decimal
+  one.  That one now reads -3 squared as 9 when a variable is -3 (it
+  was -9), so results of models that did this change.
+* tabularray tables elsewhere in the document get their normal row
+  spacing back.
+* gridx=-1 and gridy=-1 are now positions; leave the key out for
+  automatic placement.
+
+See CHANGELOG.md for the full list.
